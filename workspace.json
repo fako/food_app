@@ -1,0 +1,18 @@
+{
+    "name": "Food App",
+    "module": "foopp",
+    "repository": null,
+    "branch": null,
+    "runtimes": {
+        "web": {"type": "django", "module": "web", "primary": true}
+    },
+    "environment": [],
+    "command_sets": {},
+    "file_storages": [],
+    "pre_install": null,
+    "post_install": null,
+    "pre_deploy": null,
+    "post_deploy": null,
+    "pre_data": null,
+    "post_data": null
+}
