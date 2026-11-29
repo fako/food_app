@@ -1,0 +1,4 @@
+{% from "components.htmx" import calories_bar %}
+<div id="day-summary" class="card p-4" {% if oob %}hx-swap-oob="true"{% endif %}>
+    {{ calories_bar(diary_day.calories_budget) }}
+</div>

@@ -1,0 +1,31 @@
+{% from "components.htmx" import nutrition_line, empty_state %}
+{% if recipes %}
+    <ul class="card divide-y divide-gray-100 overflow-hidden">
+        {% for recipe in recipes %}
+            {% set ingredient_count = recipe.recipe_ingredients.all()|length %}
+            <li>
+                <a href="/recipes/{{ recipe.slug }}/" class="flex items-center gap-3 px-4 py-3 hover:bg-brand-50">
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate font-medium text-gray-900">{{ recipe.title }}</div>
+                        <div class="mt-0.5 text-xs text-gray-500">
+                            {{ ingredient_count }} {{ "ingredient" if ingredient_count == 1 else "ingredients" }}
+                            {% if ingredient_count %}· {{ nutrition_line(recipe.nutrients) }}{% endif %}
+                        </div>
+                    </div>
+                    {{ icon("chevron-right", "size-5 shrink-0 text-gray-300") }}
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% elif query %}
+    <div class="card">
+        {{ empty_state("No recipes match “" ~ query ~ "”") }}
+        <div class="-mt-4 pb-6 text-center">
+            <a href="/recipes/new/?title={{ query|urlencode }}" class="btn-accent">{{ icon("plus", "size-5") }} Create “{{ query }}”</a>
+        </div>
+    </div>
+{% else %}
+    <div class="card">
+        {{ empty_state("No recipes yet", "A recipe is a set of foods you eat together. Add one with the + button.") }}
+    </div>
+{% endif %}

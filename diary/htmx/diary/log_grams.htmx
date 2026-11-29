@@ -1,0 +1,2 @@
+{% from "components.htmx" import grams_editor %}
+{{ grams_editor("/diary/logs/" ~ log.id ~ "/grams/", log.grams, "#section-" ~ log.section) }}

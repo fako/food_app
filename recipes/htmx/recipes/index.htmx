@@ -1,0 +1,15 @@
+{% extends base_template %}
+{% from "components.htmx" import search_input %}
+
+{% block page_title %}Recipes{% endblock %}
+
+{% block quick_actions %}
+    <a href="/recipes/new/" class="icon-btn" aria-label="Add a recipe">{{ icon("plus") }}</a>
+{% endblock %}
+
+{% block content %}
+    {{ search_input("/recipes/", "#recipe-results", value=query, placeholder="Search recipes", replace_url=True) }}
+    <div id="recipe-results" class="mt-4">
+        {% include "recipes/results.htmx" %}
+    </div>
+{% endblock %}

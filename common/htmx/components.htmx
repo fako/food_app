@@ -1,0 +1,152 @@
+{# Shared UI pieces. Import with: {% from "components.htmx" import sheet_header, ... %} #}
+
+{% macro sheet_header(title, subtitle="") %}
+    <div class="mb-4 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+            <h2 class="truncate text-lg font-semibold text-brand-900">{{ title }}</h2>
+            {% if subtitle %}<p class="text-sm text-gray-500">{{ subtitle }}</p>{% endif %}
+        </div>
+        <button type="button" class="icon-btn -mt-1 -mr-2 shrink-0 text-gray-500 hover:bg-gray-100" data-close-dialog
+                aria-label="Close">{{ icon("close", "size-5") }}</button>
+    </div>
+{% endmacro %}
+
+
+{% macro search_input(url, target, value="", placeholder="Search", autofocus=False, load=False, replace_url=False) %}
+    <div class="relative">
+        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-400">
+            {{ icon("search", "size-5") }}
+        </span>
+        <input type="search" name="q" value="{{ value }}" placeholder="{{ placeholder }}" class="search-input"
+               autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+               hx-get="{{ url }}" hx-target="{{ target }}" hx-swap="innerHTML"
+               hx-trigger="input changed delay:200ms, search{{ ', load' if load }}"
+               {% if replace_url %}hx-replace-url="true"{% endif %}
+               {% if autofocus %}autofocus{% endif %}>
+    </div>
+{% endmacro %}
+
+
+{% macro nutrition_line(nutrients, cls="text-xs text-gray-500") %}
+    <span class="{{ cls }}">
+        <span class="font-medium text-gray-700">{{ nutrients.calories|number }} kcal</span>
+        · C {{ nutrients.carbs|number(1) }} · F {{ nutrients.fat|number(1) }} · P {{ nutrients.protein|number(1) }}
+    </span>
+{% endmacro %}
+
+
+{% macro estimated_badge() %}
+    <span class="inline-flex items-center gap-0.5 rounded-full bg-accent-300/40 px-1.5 py-0.5 text-[0.65rem] font-semibold
+                 uppercase tracking-wide text-amber-800" title="Nutritional values are an AI estimate">
+        {{ icon("sparkles", "size-3") }} estimate
+    </span>
+{% endmacro %}
+
+
+{# The calories budget: used, goal and left with a progress bar. Orange once the goal is exceeded. #}
+{% macro calories_bar(budget) %}
+    <div>
+        <div class="flex items-baseline justify-between gap-2">
+            <span class="text-sm font-semibold text-brand-900">Calories</span>
+            {% if budget.is_over %}
+                <span class="text-sm font-semibold text-orange-600">{{ (-budget.left)|number }} kcal over</span>
+            {% else %}
+                <span class="text-sm text-gray-600"><span class="font-semibold text-brand-800">{{ budget.left|number }}</span> kcal left</span>
+            {% endif %}
+        </div>
+        <div class="mt-2 h-3 overflow-hidden rounded-full bg-brand-100" role="progressbar"
+             aria-valuemin="0" aria-valuemax="{{ budget.goal|round|int }}" aria-valuenow="{{ budget.used|round|int }}">
+            <div class="h-full rounded-full transition-[width] duration-300 {{ 'bg-orange-500' if budget.is_over else 'bg-brand-500' }}"
+                 style="width: {{ budget.percent }}%"></div>
+        </div>
+        <div class="mt-1.5 flex justify-between text-xs text-gray-500">
+            <span>{{ budget.used|number }} eaten</span>
+            <span>goal {{ budget.goal|number }}</span>
+        </div>
+    </div>
+{% endmacro %}
+
+
+{# Carbs, fat and protein: what's left and the goal, without bars #}
+{% macro macro_tiles(budgets) %}
+    <div class="grid grid-cols-3 gap-2">
+        {% for budget in budgets %}
+            <div class="rounded-xl bg-brand-50 px-3 py-2 ring-1 ring-brand-100">
+                <div class="text-xs font-medium text-gray-500">{{ budget.label }}</div>
+                <div class="text-lg leading-tight font-semibold {{ 'text-orange-600' if budget.is_over else 'text-brand-800' }}">
+                    {{ budget.left|abs|number }}<span class="text-xs font-normal"> g {{ 'over' if budget.is_over else 'left' }}</span>
+                </div>
+                <div class="text-xs text-gray-400">goal {{ budget.goal|number }} g</div>
+            </div>
+        {% endfor %}
+    </div>
+{% endmacro %}
+
+
+{#
+    A list row that can be swiped right to reveal a delete confirmation.
+    Use with {% call swipe_row(delete_url, target) %}row content{% endcall %}
+#}
+{% macro swipe_row(delete_url, delete_target) %}
+    <li class="swipe-row">
+        <div class="absolute inset-0 flex items-center gap-2 bg-red-600 px-3 text-white">
+            {{ icon("trash", "size-5 shrink-0") }}
+            <span class="flex-1 text-sm font-medium">Delete?</span>
+            <button type="button" class="rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium hover:bg-white/25"
+                    data-swipe-cancel>Cancel</button>
+            <button type="button" class="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-red-700"
+                    hx-post="{{ delete_url }}" hx-target="{{ delete_target }}" hx-swap="outerHTML">Delete</button>
+        </div>
+        <div class="swipe-content select-none">{{ caller() }}</div>
+    </li>
+{% endmacro %}
+
+
+{# The grams of a log or ingredient. Tapping it loads grams_editor in its place. #}
+{% macro grams_button(editor_url, grams) %}
+    <div data-grams class="shrink-0">
+        <button type="button" hx-get="{{ editor_url }}" hx-target="closest [data-grams]" hx-swap="innerHTML"
+                class="min-w-16 rounded-lg px-2.5 py-1.5 text-right text-sm font-semibold text-brand-800
+                       ring-1 ring-brand-200 hover:bg-brand-50 cursor-pointer">
+            {{ grams|number }} g
+        </button>
+    </div>
+{% endmacro %}
+
+
+{% macro grams_editor(save_url, grams, target) %}
+    <form hx-post="{{ save_url }}" hx-target="{{ target }}" hx-swap="outerHTML" data-submit-on-blur
+          class="flex items-center gap-1">
+        <input type="number" name="grams" value="{{ grams|round|int }}" min="1" max="10000" step="1"
+               inputmode="numeric" autofocus onfocus="this.select()" aria-label="Grams"
+               class="w-20 rounded-lg border-0 px-2 py-1.5 text-right text-sm font-semibold ring-2 ring-brand-500
+                      focus:outline-none">
+        <span class="text-sm text-gray-500">g</span>
+    </form>
+{% endmacro %}
+
+
+{% macro field(bound_field, type="text", suffix="", attrs="") %}
+    <div>
+        <label for="{{ bound_field.id_for_label }}" class="label">{{ bound_field.label }}</label>
+        <div class="relative mt-1">
+            {% set value = bound_field.value() %}
+            <input id="{{ bound_field.id_for_label }}" name="{{ bound_field.html_name }}" type="{{ type }}"
+                   value="{{ value if value is not none else '' }}"
+                   class="input {{ 'pr-12' if suffix }} {{ 'ring-2 ring-red-500' if bound_field.errors }}"
+                   {% if bound_field.field.required %}required{% endif %} {{ attrs|safe }}>
+            {% if suffix %}
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-400">{{ suffix }}</span>
+            {% endif %}
+        </div>
+        {% for error in bound_field.errors %}<p class="mt-1 text-sm text-red-600">{{ error }}</p>{% endfor %}
+    </div>
+{% endmacro %}
+
+
+{% macro empty_state(title, text="") %}
+    <div class="px-4 py-8 text-center">
+        <p class="text-sm font-medium text-gray-600">{{ title }}</p>
+        {% if text %}<p class="mt-1 text-sm text-gray-400">{{ text }}</p>{% endif %}
+    </div>
+{% endmacro %}

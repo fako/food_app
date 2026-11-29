@@ -1,0 +1,30 @@
+{% from "components.htmx" import nutrition_line, estimated_badge, empty_state %}
+{% if food_items %}
+    <ul class="card divide-y divide-gray-100 overflow-hidden">
+        {% for food_item in food_items %}
+            <li>
+                <a href="/foods/{{ food_item.slug }}/" class="flex items-center gap-3 px-4 py-3 hover:bg-brand-50">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="truncate font-medium text-gray-900">{{ food_item.title }}</span>
+                            {% if food_item.is_estimated %}{{ estimated_badge() }}{% endif %}
+                        </div>
+                        <div class="mt-0.5">{{ nutrition_line(food_item.per_100g) }} <span class="text-xs text-gray-400">per 100 g</span></div>
+                    </div>
+                    {{ icon("chevron-right", "size-5 shrink-0 text-gray-300") }}
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% elif query %}
+    <div class="card">
+        {{ empty_state("No foods match “" ~ query ~ "”") }}
+        <div class="-mt-4 pb-6 text-center">
+            <a href="/foods/new/?title={{ query|urlencode }}" class="btn-accent">{{ icon("plus", "size-5") }} Add “{{ query }}”</a>
+        </div>
+    </div>
+{% else %}
+    <div class="card">
+        {{ empty_state("No foods yet", "Add the foods you eat with the + button, or straight from the diary.") }}
+    </div>
+{% endif %}

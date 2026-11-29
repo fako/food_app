@@ -1,0 +1,7 @@
+{% from "components.htmx" import sheet_header, search_input %}
+{{ sheet_header("Add to " ~ section.label, day_label(day)) }}
+{{ search_input("/diary/" ~ day ~ "/" ~ section.value ~ "/foods/", "#diary-food-results", value=query,
+                placeholder="Search foods", autofocus=True) }}
+<div id="diary-food-results" class="mt-3 min-h-48">
+    {% include "diary/food_results.htmx" %}
+</div>

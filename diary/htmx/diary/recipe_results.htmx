@@ -1,0 +1,26 @@
+{% from "components.htmx" import nutrition_line, empty_state %}
+{% if recipes %}
+    <ul class="divide-y divide-gray-100">
+        {% for recipe in recipes %}
+            {% set ingredient_count = recipe.recipe_ingredients.all()|length %}
+            <li>
+                <button type="button" class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-brand-50"
+                        hx-post="/diary/{{ day }}/{{ section.value }}/recipe/" hx-vals='{"recipe": {{ recipe.id }}}'
+                        hx-target="#section-{{ section.value }}" hx-swap="outerHTML" hx-disabled-elt="this">
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate text-sm font-medium text-gray-900">{{ recipe.title }}</div>
+                        <div class="text-xs text-gray-500">
+                            {{ ingredient_count }} {{ "ingredient" if ingredient_count == 1 else "ingredients" }}
+                            {% if ingredient_count %}· {{ nutrition_line(recipe.nutrients) }}{% endif %}
+                        </div>
+                    </div>
+                    <span class="shrink-0 text-brand-600">{{ icon("plus", "size-5") }}</span>
+                </button>
+            </li>
+        {% endfor %}
+    </ul>
+{% elif query %}
+    {{ empty_state("No recipes match “" ~ query ~ "”") }}
+{% else %}
+    {{ empty_state("No recipes yet", "Create recipes from the Recipes page in the menu.") }}
+{% endif %}

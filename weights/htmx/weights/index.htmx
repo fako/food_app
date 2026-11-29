@@ -1,0 +1,56 @@
+{% extends base_template %}
+{% from "components.htmx" import empty_state %}
+
+{% block page_title %}Weight{% endblock %}
+
+{% block quick_actions %}
+    <details data-dropdown class="relative">
+        <summary class="icon-btn list-none [&::-webkit-details-marker]:hidden" aria-label="Choose period">{{ icon("calendar") }}</summary>
+        <div data-dropdown-menu
+             class="absolute right-0 z-40 mt-1 w-40 overflow-hidden rounded-xl bg-white py-1 text-gray-700 shadow-lg ring-1 ring-black/5">
+            {% for option in periods %}
+                <a href="/weight/?period={{ option.key }}"
+                   class="menu-item {{ 'font-semibold text-brand-700' if option.key == period.key }}">
+                    <span class="flex-1">{{ option.label }}</span>
+                    {% if option.key == period.key %}<span class="size-2 rounded-full bg-accent-500"></span>{% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    </details>
+    <button type="button" class="icon-btn" hx-get="/weight/add/?period={{ period.key }}" hx-target="#sheet-body"
+            hx-swap="innerHTML" aria-label="Log weight">{{ icon("plus") }}</button>
+{% endblock %}
+
+{% block content %}
+    <div class="card p-4">
+        {% if chart %}
+            <div class="flex items-end justify-between gap-3">
+                <div>
+                    <div class="text-xs font-medium text-gray-500">Last {{ period.label }}{{ " · weekly average" if chart.is_weekly }}</div>
+                    <div class="text-2xl font-semibold text-brand-900">{{ chart.latest|number(1) }} <span class="text-base font-normal text-gray-500">kg</span></div>
+                </div>
+                {% if chart.change is not none %}
+                    <div class="rounded-full px-2.5 py-1 text-sm font-medium
+                                {{ 'bg-brand-50 text-brand-700' if chart.change <= 0 else 'bg-accent-300/30 text-amber-800' }}">
+                        {{ "+" if chart.change > 0 }}{{ chart.change|number(1) }} kg
+                    </div>
+                {% endif %}
+            </div>
+            {% include "weights/chart.htmx" %}
+        {% else %}
+            {{ empty_state("No weight logged yet", "Log your weight with the + button to see it here.") }}
+        {% endif %}
+    </div>
+
+    {% if recent_logs %}
+        <h2 class="mt-6 mb-2 px-1 text-sm font-semibold text-brand-900">Recent</h2>
+        <ul class="card divide-y divide-gray-100">
+            {% for log in recent_logs %}
+                <li class="flex items-center justify-between px-4 py-2.5 text-sm">
+                    <span class="text-gray-600">{{ day_label(log.day) }}{% if day_label(log.day) in ("Today", "Yesterday") %} <span class="text-gray-400">· {{ log.day.strftime("%a %-d %b") }}</span>{% endif %}</span>
+                    <span class="font-semibold text-gray-900">{{ log.weight }} kg</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}

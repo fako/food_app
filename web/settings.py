@@ -37,6 +37,12 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_htmx",
+    "common",
+    "foods",
+    "recipes",
+    "diary",
+    "weights",
 ]
 
 MIDDLEWARE = [
@@ -47,11 +53,23 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_htmx.middleware.HtmxMiddleware",
+    "common.middleware.BrowserTimezoneMiddleware",
 ]
 
 ROOT_URLCONF = "web.urls"
 
 TEMPLATES = [
+    # Application pages are Jinja2 templates with the .htmx extension, found in <app>/htmx/ directories.
+    {
+        "BACKEND": "django.template.backends.jinja2.Jinja2",
+        "DIRS": [],
+        "APP_DIRS": False,
+        "OPTIONS": {
+            "environment": "common.jinja2.environment",
+        },
+    },
+    # Django templates stay available for the admin.
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [],
@@ -96,8 +114,16 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+# Logging food is something people do daily on their phone, so sessions last long.
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 90
+
+
 LANGUAGE_CODE = "en-us"
 
+# The browser reports its own time zone through a cookie (see common.middleware), so "today" in the diary is the
+# user's today. This is only the fallback for requests without that cookie.
 TIME_ZONE = "UTC"
 
 USE_I18N = True
@@ -109,3 +135,34 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Email, from the installation's SMTP server when it has one, else printed to the console.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or 25)
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = EMAIL_PORT == 587
+    EMAIL_USE_SSL = EMAIL_PORT == 465
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+
+
+# Nutrition estimation fills in data gaps for food items. Estimators are strategies, see foods.nutrition.
+# Without an API key the app works fine, it just won't offer to estimate.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or None
+NUTRITION_ESTIMATOR = os.environ.get("NUTRITION_ESTIMATOR") or ("openai" if OPENAI_API_KEY else "none")
+
+# Datagrowth performs the LLM calls and caches their responses on disk, so the same question is asked only once.
+DATAGROWTH_OPENAI_API_KEY = OPENAI_API_KEY
+DATAGROWTH_STORAGE_DIRECTORIES = {
+    "tmp": str(BASE_DIR / "data" / "tmp"),
+    "data": str(BASE_DIR / "data" / "datagrowth"),
+    "snapshots": str(BASE_DIR / "data" / "snapshots"),
+    "templates": str(BASE_DIR / "foods" / "prompts"),
+    "project": None,
+}

@@ -1,0 +1,10 @@
+{% from "components.htmx" import sheet_header %}
+{{ sheet_header("Delete " ~ recipe.title ~ "?") }}
+<p class="text-sm text-gray-600">
+    This deletes the recipe. Food you logged in the diary from this recipe stays there.
+</p>
+<div class="mt-5 grid grid-cols-2 gap-3">
+    <button type="button" class="btn-secondary" data-close-dialog autofocus>Cancel</button>
+    <button type="button" class="btn-danger" hx-post="/recipes/{{ recipe.slug }}/delete/" hx-target="#sheet-body"
+            hx-swap="innerHTML">Delete</button>
+</div>

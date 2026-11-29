@@ -1,0 +1,9 @@
+{
+    "name": "foopp",
+    "private": true,
+    "description": "Frontend build tooling for the Food App. Only used to compile Tailwind CSS.",
+    "devDependencies": {
+        "@tailwindcss/cli": "4.3.5",
+        "tailwindcss": "4.3.5"
+    }
+}

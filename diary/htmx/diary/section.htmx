@@ -1,0 +1,66 @@
+{# One meal of the day as an accordion. Expects `section` (a DiarySection) and `day`. #}
+{% from "components.htmx" import swipe_row, grams_button, nutrition_line %}
+{% set key = section.key %}
+<section id="section-{{ key }}" class="card" data-accordion="diary-{{ key }}">
+    <div class="flex items-center gap-0.5 py-1.5 pr-1.5 pl-1">
+        <button type="button" data-accordion-toggle aria-expanded="true" aria-controls="section-{{ key }}-panel"
+                class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-brand-50/60">
+            <span data-accordion-chevron class="text-gray-400 transition-transform">{{ icon("chevron-down", "size-4") }}</span>
+            <span class="font-semibold text-brand-900">{{ section.label }}</span>
+            <span class="ml-auto text-sm whitespace-nowrap text-gray-500">{{ section.nutrients.calories|number }} kcal</span>
+        </button>
+        <button type="button" class="icon-btn text-brand-700 hover:bg-brand-50" aria-label="Add food to {{ section.label }}"
+                hx-get="/diary/{{ day }}/{{ key }}/foods/" hx-target="#sheet-body" hx-swap="innerHTML">
+            {{ icon("plus") }}
+        </button>
+        <details data-dropdown class="relative">
+            <summary class="icon-btn list-none text-gray-500 hover:bg-gray-100 [&::-webkit-details-marker]:hidden"
+                     aria-label="More options for {{ section.label }}">{{ icon("dots") }}</summary>
+            <div data-dropdown-menu
+                 class="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-black/5">
+                <button type="button" class="menu-item" hx-get="/diary/calendar/?mode=copy&day={{ day }}&section={{ key }}"
+                        hx-target="#sheet-body" hx-swap="innerHTML">
+                    {{ icon("copy", "size-5 text-gray-400") }} Copy to…
+                </button>
+                <button type="button" class="menu-item" hx-get="/diary/{{ day }}/{{ key }}/recipes/"
+                        hx-target="#sheet-body" hx-swap="innerHTML">
+                    {{ icon("recipes", "size-5 text-gray-400") }} Add recipe
+                </button>
+                <button type="button" class="menu-item text-red-600" hx-get="/diary/{{ day }}/{{ key }}/clear/"
+                        hx-target="#sheet-body" hx-swap="innerHTML">
+                    {{ icon("trash", "size-5 text-red-400") }} Clear
+                </button>
+            </div>
+        </details>
+    </div>
+    <div id="section-{{ key }}-panel" data-accordion-panel class="overflow-hidden rounded-b-2xl">
+        {% if section.logs %}
+            <ul class="divide-y divide-gray-100 border-t border-gray-100">
+                {% for log in section.logs %}
+                    {% call swipe_row("/diary/logs/" ~ log.id ~ "/delete/", "#section-" ~ key) %}
+                        <div class="flex items-center gap-3 py-2.5 pr-3 pl-4">
+                            <div class="min-w-0 flex-1">
+                                <div class="truncate text-sm font-medium text-gray-900">{{ log.food_item.title }}</div>
+                                {{ nutrition_line(log.nutrients) }}
+                            </div>
+                            {{ grams_button("/diary/logs/" ~ log.id ~ "/grams/", log.grams) }}
+                        </div>
+                    {% endcall %}
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="border-t border-gray-100 px-4 py-3 text-sm text-gray-400">Nothing logged yet</p>
+        {% endif %}
+        {% if section.meal_recipe %}
+            <div class="border-t border-gray-100 p-2">
+                <a href="/recipes/{{ section.meal_recipe.recipe.slug }}/"
+                   class="flex items-center gap-3 rounded-xl bg-accent-300/25 px-3 py-2.5 text-sm font-medium text-amber-900
+                          ring-1 ring-accent-300/60 hover:bg-accent-300/40">
+                    {{ icon("recipes", "size-5 text-amber-600") }}
+                    <span class="min-w-0 flex-1 truncate">Recipe: {{ section.meal_recipe.recipe.title }}</span>
+                    {{ icon("chevron-right", "size-4 text-amber-600") }}
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</section>

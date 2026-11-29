@@ -1,0 +1,2 @@
+{% from "components.htmx" import grams_editor %}
+{{ grams_editor("/recipes/ingredients/" ~ ingredient.id ~ "/grams/", ingredient.grams, "#recipe-ingredients") }}

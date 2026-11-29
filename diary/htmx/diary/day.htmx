@@ -1,0 +1,30 @@
+{% extends base_template %}
+
+{% block page_title %}Diary {{ day_label(day) }}{% endblock %}
+
+{% block topbar %}
+    <div class="flex items-center">
+        <a href="/diary/{{ previous_day }}/" class="icon-btn" aria-label="Previous day">{{ icon("chevron-left", "size-5") }}</a>
+        <button type="button"
+                class="min-w-28 cursor-pointer rounded-full px-3 py-1.5 text-base font-semibold tracking-tight hover:bg-white/15"
+                hx-get="/diary/calendar/?day={{ day }}" hx-target="#sheet-body" hx-swap="innerHTML"
+                aria-label="Pick a day">
+            {{ day_label(day) }}
+        </button>
+        <a href="/diary/{{ next_day }}/" class="icon-btn" aria-label="Next day">{{ icon("chevron-right", "size-5") }}</a>
+    </div>
+{% endblock %}
+
+{% block quick_actions %}
+    <button type="button" class="icon-btn" hx-get="/diary/{{ day }}/budget/" hx-target="#sheet-body" hx-swap="innerHTML"
+            aria-label="Remaining budgets">{{ icon("info") }}</button>
+{% endblock %}
+
+{% block content %}
+    {% include "diary/summary.htmx" %}
+    <div class="mt-4 space-y-3">
+        {% for section in diary_day.sections %}
+            {% include "diary/section.htmx" %}
+        {% endfor %}
+    </div>
+{% endblock %}

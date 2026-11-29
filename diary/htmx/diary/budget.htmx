@@ -1,0 +1,15 @@
+{% from "components.htmx" import sheet_header, calories_bar, macro_tiles %}
+{{ sheet_header("Remaining budget", day_label(day)) }}
+<div class="space-y-4">
+    {{ calories_bar(diary_day.calories_budget) }}
+    {{ macro_tiles(diary_day.macro_budgets) }}
+</div>
+<div class="mt-5">
+    <button type="button" class="btn-secondary w-full" hx-get="/diary/{{ day }}/goals/" hx-target="#sheet-body"
+            hx-swap="innerHTML">
+        {{ icon("adjust", "size-5") }} Change daily goals
+    </button>
+</div>
+{% if update_summary %}
+    {% with oob=True %}{% include "diary/summary.htmx" %}{% endwith %}
+{% endif %}

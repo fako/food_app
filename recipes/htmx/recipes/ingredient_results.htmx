@@ -1,0 +1,35 @@
+{% from "components.htmx" import nutrition_line, estimated_badge, empty_state %}
+{% if food_items %}
+    <ul class="divide-y divide-gray-100">
+        {% for food_item in food_items %}
+            <li>
+                <button type="button" class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-brand-50"
+                        hx-post="/recipes/{{ recipe.slug }}/ingredients/add/" hx-vals='{"food_item": {{ food_item.id }}}'
+                        hx-target="#recipe-ingredients" hx-swap="outerHTML" hx-disabled-elt="this">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="truncate text-sm font-medium text-gray-900">{{ food_item.title }}</span>
+                            {% if food_item.is_estimated %}{{ estimated_badge() }}{% endif %}
+                        </div>
+                        {{ nutrition_line(food_item.per_100g) }} <span class="text-xs text-gray-400">per 100 g</span>
+                    </div>
+                    <span class="shrink-0 text-brand-600">{{ icon("plus", "size-5") }}</span>
+                </button>
+            </li>
+        {% endfor %}
+    </ul>
+{% elif query %}
+    {{ empty_state("No foods match “" ~ query ~ "”") }}
+{% else %}
+    {{ empty_state("Search for a food to add") }}
+{% endif %}
+{% if query %}
+    <div class="mt-3 border-t border-gray-100 pt-3">
+        <button type="button" class="btn-accent w-full"
+                hx-get="/recipes/{{ recipe.slug }}/ingredients/new-food/?title={{ query|urlencode }}"
+                hx-target="#sheet-body" hx-swap="innerHTML">
+            {{ icon("plus", "size-5") }} Create “{{ query }}”
+            {% if estimator.is_available() %}<span class="text-xs font-normal">with estimated nutrition</span>{% endif %}
+        </button>
+    </div>
+{% endif %}

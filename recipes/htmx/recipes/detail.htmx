@@ -1,0 +1,25 @@
+{% extends base_template %}
+{% from "components.htmx" import field %}
+
+{% block page_title %}{{ recipe.title }}{% endblock %}
+
+{% block quick_actions %}
+    <a href="/recipes/" class="icon-btn" data-back aria-label="Back to recipes">{{ icon("back") }}</a>
+{% endblock %}
+
+{% block content %}
+    {% include "recipes/ingredients.htmx" %}
+
+    <form method="post" action="/recipes/{{ recipe.slug }}/" class="card mt-4 space-y-4 p-4">
+        {{ csrf_input }}
+        {{ field(form["title"], attrs='autocomplete="off"') }}
+        {% include "recipes/instructions_field.htmx" %}
+        <div class="flex items-center justify-between gap-3 pt-1">
+            <button type="button" class="btn text-red-600 hover:bg-red-50"
+                    hx-get="/recipes/{{ recipe.slug }}/delete/" hx-target="#sheet-body" hx-swap="innerHTML">
+                {{ icon("trash", "size-5") }} Delete
+            </button>
+            <button type="submit" class="btn-primary min-w-28">Save</button>
+        </div>
+    </form>
+{% endblock %}

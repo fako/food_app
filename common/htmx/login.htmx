@@ -1,0 +1,25 @@
+{% extends base_template %}
+{% from "components.htmx" import field %}
+
+{% block page_title %}Sign in{% endblock %}
+
+{% block page %}
+    <div class="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+        <div class="mb-6 flex items-center gap-2 text-brand-800">
+            <span class="flex size-10 items-center justify-center rounded-2xl bg-brand-600 text-white shadow">{{ icon("diary", "size-6") }}</span>
+            <span class="text-2xl font-semibold tracking-tight">Food App</span>
+        </div>
+        <form method="post" action="/login/" hx-boost="false" class="card w-full max-w-sm space-y-4 p-5">
+            {{ csrf_input }}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% if form.non_field_errors() %}
+                <p class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+                    {{ form.non_field_errors()|join(" ") }}
+                </p>
+            {% endif %}
+            {{ field(form["username"], attrs='autocomplete="username" autocapitalize="none" autofocus') }}
+            {{ field(form["password"], type="password", attrs='autocomplete="current-password"') }}
+            <button type="submit" class="btn-primary w-full py-3">Sign in</button>
+        </form>
+    </div>
+{% endblock %}

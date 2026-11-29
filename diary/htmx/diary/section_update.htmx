@@ -1,0 +1,2 @@
+{% include "diary/section.htmx" %}
+{% with oob=True %}{% include "diary/summary.htmx" %}{% endwith %}

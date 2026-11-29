@@ -27,11 +27,30 @@ def django_htmx_script() -> Markup:
         return Markup("")
 
 
+def number(value: float | int | None, decimals: int = 0) -> str:
+    """
+    Formats a number for display: rounded, with thousand separators and without a trailing ".0".
+    """
+    if value is None:
+        return ""
+    formatted = f"{value:,.{decimals}f}"
+    if decimals and "." in formatted:
+        formatted = formatted.rstrip("0").rstrip(".")
+    return "0" if formatted == "-0" else formatted
+
+
 def environment(**options):
+    from common.dates import short_day_label, today
+    from common.icons import icon
+
     options["loader"] = ChoiceLoader([HtmxLoader()])
     options.setdefault("autoescape", True)
     env = Environment(**options)
     env.globals["static"] = staticfiles_storage.url
     env.globals["url"] = reverse
     env.globals["django_htmx_script"] = django_htmx_script
+    env.globals["icon"] = icon
+    env.globals["today"] = today
+    env.globals["day_label"] = short_day_label
+    env.filters["number"] = number
     return env

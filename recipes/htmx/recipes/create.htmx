@@ -1,0 +1,19 @@
+{% extends base_template %}
+{% from "components.htmx" import field %}
+
+{% block page_title %}New recipe{% endblock %}
+
+{% block quick_actions %}
+    <a href="/recipes/" class="icon-btn" data-back aria-label="Back to recipes">{{ icon("back") }}</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="/recipes/new/" class="card space-y-4 p-4">
+        {{ csrf_input }}
+        {{ field(form["title"], attrs='autocomplete="off" autofocus') }}
+        {% include "recipes/instructions_field.htmx" %}
+        <div class="flex justify-end pt-1">
+            <button type="submit" class="btn-primary min-w-28">Create</button>
+        </div>
+    </form>
+{% endblock %}

@@ -31,3 +31,7 @@ venv/
 .env
 staticfiles/
 data/
+
+# Frontend build
+node_modules/
+common/static/css/app.css

@@ -1,0 +1,8 @@
+{% set instructions = form["instructions"] %}
+<div>
+    <label for="{{ instructions.id_for_label }}" class="label">Instructions</label>
+    <textarea id="{{ instructions.id_for_label }}" name="{{ instructions.html_name }}" rows="6"
+              placeholder="How to prepare it (optional)"
+              class="input mt-1 field-sizing-content min-h-28">{{ instructions.value() or "" }}</textarea>
+    {% for error in instructions.errors %}<p class="mt-1 text-sm text-red-600">{{ error }}</p>{% endfor %}
+</div>

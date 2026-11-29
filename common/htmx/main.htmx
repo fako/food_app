@@ -1,0 +1,60 @@
+{#
+    The page skeleton: topbar with menu, title and quick actions, then the main area.
+    HTMX navigation (hx-boost) receives just this and swaps it into #page. base.htmx wraps it for full page loads.
+    Pages extend `base_template` and fill: page_title, topbar (optional), quick_actions and content.
+#}
+{% block document %}
+<title>{% block page_title %}Food App{% endblock %} · Food App</title>
+{% block page %}
+{% set nav = request.resolver_match.namespace if request.resolver_match else "" %}
+<header class="topbar sticky top-0 z-30 bg-brand-700 text-white shadow-md shadow-brand-900/10"
+        style="padding-top: env(safe-area-inset-top, 0px)">
+    <div class="mx-auto flex h-14 max-w-2xl items-center gap-1 px-2">
+        <button type="button" class="icon-btn shrink-0" data-open-menu aria-label="Open menu">{{ icon("menu") }}</button>
+        <div class="flex min-w-0 flex-1 items-center justify-center">
+            {% block topbar %}
+                <h1 class="truncate text-lg font-semibold tracking-tight">{{ self.page_title() }}</h1>
+            {% endblock %}
+        </div>
+        <div class="flex min-w-10 shrink-0 items-center justify-end gap-0.5">{% block quick_actions %}{% endblock %}</div>
+    </div>
+</header>
+
+<dialog id="menu" class="drawer" aria-label="Menu">
+    <div class="flex h-full flex-col">
+        <div class="flex h-14 items-center justify-between bg-brand-700 px-4 text-white"
+             style="padding-top: env(safe-area-inset-top, 0px)">
+            <span class="text-lg font-semibold tracking-tight">Food App</span>
+            <button type="button" class="icon-btn" data-close-dialog aria-label="Close menu">{{ icon("close") }}</button>
+        </div>
+        <nav class="flex-1 space-y-1 p-3">
+            {% for namespace, path, label, icon_name in [
+                ("diary", "/diary/", "Diary", "diary"),
+                ("weights", "/weight/", "Weight", "weight"),
+                ("foods", "/foods/", "Foods", "foods"),
+                ("recipes", "/recipes/", "Recipes", "recipes"),
+            ] %}
+                <a href="{{ path }}"
+                   class="flex items-center gap-3 rounded-xl px-3 py-3 text-base font-medium
+                          {{ 'bg-brand-100 text-brand-800' if nav == namespace else 'text-gray-700 hover:bg-brand-50' }}">
+                    {{ icon(icon_name, "size-6 " ~ ('text-brand-700' if nav == namespace else 'text-brand-600/70')) }}
+                    {{ label }}
+                </a>
+            {% endfor %}
+        </nav>
+        {% if request.user.is_authenticated %}
+            <form method="post" action="/logout/" class="border-t border-gray-100 p-3" hx-boost="false">
+                {{ csrf_input }}
+                <button type="submit" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-gray-500 hover:bg-gray-50">
+                    {{ icon("logout", "size-5") }} Sign out {{ request.user.get_username() }}
+                </button>
+            </form>
+        {% endif %}
+    </div>
+</dialog>
+
+<main class="mx-auto max-w-2xl px-4 pt-4 pb-24">
+    {% block content %}{% endblock %}
+</main>
+{% endblock %}
+{% endblock %}

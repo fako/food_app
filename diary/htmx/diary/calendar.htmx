@@ -1,0 +1,66 @@
+{% from "components.htmx" import sheet_header %}
+{% if mode == "copy" %}
+    {{ sheet_header("Copy " ~ section.label ~ " to…", "From " ~ day_label(selected)) }}
+{% else %}
+    {{ sheet_header("Go to day") }}
+{% endif %}
+{% set base_query = "mode=" ~ mode ~ "&day=" ~ selected ~ ("&section=" ~ section.value if section else "") %}
+
+<form class="flex items-center gap-2" hx-get="/diary/calendar/?{{ base_query }}" hx-target="#sheet-body"
+      hx-swap="innerHTML" hx-trigger="change">
+    <button type="button" class="icon-btn shrink-0 text-brand-700 hover:bg-brand-50" aria-label="Previous month"
+            hx-get="/diary/calendar/?{{ base_query }}&year={{ year }}&month={{ month }}&step=previous"
+            hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("chevron-left", "size-5") }}</button>
+    <select name="month" class="input flex-1 py-2" aria-label="Month">
+        {% for number, name in months %}
+            <option value="{{ number }}" {% if number == month %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+    </select>
+    <select name="year" class="input w-28 py-2" aria-label="Year">
+        {% for option in years %}
+            <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+    </select>
+    <button type="button" class="icon-btn shrink-0 text-brand-700 hover:bg-brand-50" aria-label="Next month"
+            hx-get="/diary/calendar/?{{ base_query }}&year={{ year }}&month={{ month }}&step=next"
+            hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("chevron-right", "size-5") }}</button>
+</form>
+
+<div class="mt-4 grid grid-cols-7 text-center text-xs font-medium text-gray-400">
+    {% for name in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] %}<div class="py-1">{{ name }}</div>{% endfor %}
+</div>
+<div class="grid grid-cols-7 gap-y-1 text-center">
+    {% for week in weeks %}
+        {% for cell in week %}
+            {% set in_month = cell.month == month %}
+            {% set is_selected = cell == selected %}
+            {% set is_today = cell == current %}
+            {% set classes = "relative mx-auto flex size-10 items-center justify-center rounded-full text-sm cursor-pointer " ~
+                ("bg-brand-600 font-semibold text-white" if is_selected else
+                 ("font-semibold text-orange-600 ring-2 ring-accent-400 " if is_today else "") ~
+                 ("text-gray-900 hover:bg-brand-50" if in_month else "text-gray-300 hover:bg-gray-50")) %}
+            <div>
+                {% if mode == "copy" %}
+                    <button type="button" class="{{ classes }} disabled:cursor-not-allowed disabled:opacity-40"
+                            {% if is_selected %}disabled{% endif %}
+                            hx-post="/diary/{{ selected }}/{{ section.value }}/copy/" hx-vals='{"to": "{{ cell }}"}'
+                            hx-swap="none">
+                        {{ cell.day }}
+                        {% if cell in logged_days %}<span class="absolute bottom-1 size-1 rounded-full {{ 'bg-white' if is_selected else 'bg-brand-500' }}"></span>{% endif %}
+                    </button>
+                {% else %}
+                    <a href="/diary/{{ cell }}/" class="{{ classes }}" data-close-dialog>
+                        {{ cell.day }}
+                        {% if cell in logged_days %}<span class="absolute bottom-1 size-1 rounded-full {{ 'bg-white' if is_selected else 'bg-brand-500' }}"></span>{% endif %}
+                    </a>
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% endfor %}
+</div>
+
+{% if mode == "goto" and selected != current %}
+    <div class="mt-4">
+        <a href="/diary/" class="btn-secondary w-full" data-close-dialog>Back to today</a>
+    </div>
+{% endif %}

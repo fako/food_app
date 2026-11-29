@@ -1,0 +1,19 @@
+{% from "components.htmx" import sheet_header %}
+{{ sheet_header("Delete " ~ food_item.title ~ "?") }}
+{% if log_count or recipe_count %}
+    <p class="rounded-xl bg-orange-50 px-3 py-2 text-sm text-orange-800 ring-1 ring-orange-200">
+        {{ food_item.title }} is used in {{ log_count }} diary {{ "entry" if log_count == 1 else "entries" }}
+        and {{ recipe_count }} {{ "recipe" if recipe_count == 1 else "recipes" }}, so it can't be deleted.
+    </p>
+    <div class="mt-5">
+        <button type="button" class="btn-secondary w-full" data-close-dialog>Close</button>
+    </div>
+{% else %}
+    {% if error %}<p class="mb-3 text-sm text-red-600">{{ error }}</p>{% endif %}
+    <p class="text-sm text-gray-600">This removes {{ food_item.title }} from your foods.</p>
+    <div class="mt-5 grid grid-cols-2 gap-3">
+        <button type="button" class="btn-secondary" data-close-dialog autofocus>Cancel</button>
+        <button type="button" class="btn-danger" hx-post="/foods/{{ food_item.slug }}/delete/" hx-target="#sheet-body"
+                hx-swap="innerHTML">Delete</button>
+    </div>
+{% endif %}

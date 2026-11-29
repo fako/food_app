@@ -1,0 +1,154 @@
+/*
+ * Tailwind entry point. Build with `invoke web.build-tailwind`, which writes app.css next to this file.
+ * Only the sources listed below are scanned for class names.
+ */
+@import "tailwindcss" source(none);
+
+@source "../../../{common,foods,recipes,diary,weights}/htmx/**/*.htmx";
+@source "../../../{common,foods,recipes,diary,weights}/**/*.py";
+@source "../js/**/*.js";
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* Brand: greens and white, with amber/orange as eye catchers */
+    --color-brand-50: var(--color-emerald-50);
+    --color-brand-100: var(--color-emerald-100);
+    --color-brand-200: var(--color-emerald-200);
+    --color-brand-300: var(--color-emerald-300);
+    --color-brand-400: var(--color-emerald-400);
+    --color-brand-500: var(--color-emerald-500);
+    --color-brand-600: var(--color-emerald-600);
+    --color-brand-700: var(--color-emerald-700);
+    --color-brand-800: var(--color-emerald-800);
+    --color-brand-900: var(--color-emerald-900);
+    --color-accent-300: var(--color-amber-300);
+    --color-accent-400: var(--color-amber-400);
+    --color-accent-500: var(--color-amber-500);
+    --color-accent-600: var(--color-orange-500);
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+    body {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    [x-cloak], [hidden] {
+        display: none !important;
+    }
+    input[type=number] {
+        -moz-appearance: textfield;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+}
+
+@utility card {
+    @apply rounded-2xl bg-white shadow-sm ring-1 ring-brand-900/5;
+}
+
+@utility btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+        transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600
+        disabled:opacity-50 cursor-pointer;
+}
+
+@utility btn-primary {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800;
+}
+
+@utility btn-accent {
+    @apply btn bg-accent-400 text-brand-900 hover:bg-accent-500;
+}
+
+@utility btn-secondary {
+    @apply btn bg-brand-50 text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100;
+}
+
+@utility btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-700;
+}
+
+@utility icon-btn {
+    @apply inline-flex size-10 items-center justify-center rounded-full transition-colors cursor-pointer
+        focus-visible:outline-2 focus-visible:outline-white;
+}
+
+@utility label {
+    @apply block text-sm font-medium text-gray-700;
+}
+
+@utility input {
+    @apply block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-base text-gray-900 ring-1 ring-gray-300
+        placeholder:text-gray-400 focus:ring-2 focus:ring-brand-600 focus:outline-none;
+}
+
+@utility search-input {
+    @apply input pl-10;
+}
+
+@utility menu-item {
+    @apply flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-brand-50 cursor-pointer;
+}
+
+@layer components {
+    .topbar .icon-btn {
+        @apply text-white hover:bg-white/15 active:bg-white/25;
+    }
+
+    /* Bottom sheets ("dropovers") and the side menu are native <dialog> elements */
+    dialog.sheet {
+        @apply m-0 mt-auto w-full max-w-full rounded-t-3xl bg-white p-0 shadow-2xl sm:mx-auto sm:max-w-lg;
+        max-height: 88dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    dialog.sheet[open] {
+        animation: sheet-up 180ms ease-out;
+    }
+    dialog.drawer {
+        @apply m-0 h-dvh max-h-dvh w-72 max-w-[85vw] bg-white p-0 shadow-2xl;
+    }
+    dialog.drawer[open] {
+        animation: drawer-in 180ms ease-out;
+    }
+    dialog::backdrop {
+        background: rgb(6 78 59 / 0.35);
+    }
+
+    /* Swipe right to delete */
+    .swipe-row {
+        @apply relative overflow-hidden;
+    }
+    .swipe-row > .swipe-content {
+        @apply relative bg-white;
+        touch-action: pan-y;
+        transition: transform 180ms ease-out;
+    }
+    .swipe-row.is-dragging > .swipe-content {
+        transition: none;
+    }
+
+    .htmx-indicator {
+        display: none;
+    }
+    .htmx-request .htmx-indicator, .htmx-request.htmx-indicator {
+        display: inline-flex;
+    }
+    .htmx-request .htmx-hide-on-request, .htmx-request.htmx-hide-on-request {
+        display: none;
+    }
+}
+
+@keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
+
+@keyframes drawer-in {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+}

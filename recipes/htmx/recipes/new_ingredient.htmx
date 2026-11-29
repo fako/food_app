@@ -1,0 +1,13 @@
+{% from "components.htmx" import sheet_header, field %}
+{{ sheet_header("New food", "Added to " ~ recipe.title ~ " as 100 g") }}
+<form hx-post="/recipes/{{ recipe.slug }}/ingredients/new-food/" hx-target="#recipe-ingredients" hx-swap="outerHTML"
+      class="space-y-4">
+    {{ field(form["title"], attrs='autocomplete="off"') }}
+    {% include "foods/nutrient_fields.htmx" %}
+    <div class="grid grid-cols-2 gap-3 pt-1">
+        <button type="button" class="btn-secondary"
+                hx-get="/recipes/{{ recipe.slug }}/ingredients/?q={{ form['title'].value()|urlencode }}"
+                hx-target="#sheet-body" hx-swap="innerHTML">Back</button>
+        <button type="submit" class="btn-primary">Save and add</button>
+    </div>
+</form>

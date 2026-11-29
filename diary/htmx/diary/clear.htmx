@@ -1,0 +1,20 @@
+{% from "components.htmx" import sheet_header %}
+{% set count = section.logs|length %}
+{{ sheet_header("Clear " ~ section.label ~ "?", day_label(day)) }}
+{% if count or section.meal_recipe %}
+    <p class="text-sm text-gray-600">
+        This deletes {{ count }} logged {{ "item" if count == 1 else "items" }}
+        {% if section.meal_recipe %}and removes the recipe {{ section.meal_recipe.recipe.title }}{% endif %}
+        from {{ section.label|lower }}.
+    </p>
+    <div class="mt-5 grid grid-cols-2 gap-3">
+        <button type="button" class="btn-secondary py-3" data-close-dialog autofocus>Cancel</button>
+        <button type="button" class="btn-danger py-3" hx-post="/diary/{{ day }}/{{ section.key }}/clear/"
+                hx-target="#section-{{ section.key }}" hx-swap="outerHTML">Clear</button>
+    </div>
+{% else %}
+    <p class="text-sm text-gray-600">{{ section.label }} is empty already.</p>
+    <div class="mt-5">
+        <button type="button" class="btn-secondary w-full" data-close-dialog autofocus>Close</button>
+    </div>
+{% endif %}

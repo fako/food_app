@@ -1,0 +1,192 @@
+import json
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+
+from diary import services
+from diary.models import FoodLog, MealRecipe, NutritionGoal, Section
+from foods.models import FoodItem
+from recipes.models import Recipe, RecipeIngredient
+
+
+DAY = date(2026, 11, 28)
+HTMX = {"HX-Request": "true"}
+
+
+class DiaryFixtures(TestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.user = get_user_model().objects.create_user("eater", password="secret-pass-123")
+        self.other = get_user_model().objects.create_user("other", password="secret-pass-123")
+        self.client.force_login(self.user)
+        self.apple = FoodItem.objects.create(title="Apple", calories=0.52, carbs=0.14, fat=0.002, protein=0.003)
+        self.oats = FoodItem.objects.create(title="Oats", calories=3.8, carbs=0.6, fat=0.07, protein=0.13)
+        self.milk = FoodItem.objects.create(title="Milk", calories=0.46, carbs=0.05, fat=0.015, protein=0.035)
+        self.porridge = Recipe.objects.create(title="Porridge")
+        RecipeIngredient.objects.create(recipe=self.porridge, food_item=self.oats, grams=60)
+        RecipeIngredient.objects.create(recipe=self.porridge, food_item=self.milk, grams=250.4)
+
+
+class ServicesTest(DiaryFixtures):
+
+    def test_budgets(self):
+        NutritionGoal.objects.create(user=self.user, calories=500, carbs=100, fat=10, protein=50)
+        services.add_food(self.user, DAY, Section.BREAKFAST, self.oats)  # 380 kcal
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple, grams=200)  # 104 kcal
+        services.add_food(self.other, DAY, Section.LUNCH, self.oats)  # not ours
+        diary_day = services.get_diary_day(self.user, DAY)
+        budget = diary_day.calories_budget
+        self.assertAlmostEqual(budget.used, 484)
+        self.assertAlmostEqual(budget.left, 16)
+        self.assertFalse(budget.is_over)
+        self.assertEqual(budget.percent, 96.8)
+        fat = diary_day.macro_budgets[1]
+        self.assertEqual(fat.label, "Fat")
+        self.assertAlmostEqual(fat.left, 2.6)  # 7 g from oats and 0.4 g from apple, of 10 g
+        self.assertFalse(fat.is_over)
+        services.add_food(self.user, DAY, Section.SNACKS, self.oats)
+        self.assertTrue(services.get_diary_day(self.user, DAY).calories_budget.is_over)
+        self.assertEqual(services.get_diary_day(self.user, DAY).calories_budget.percent, 100.0)
+
+    def test_add_recipe_replaces_previous(self):
+        apple_recipe = Recipe.objects.create(title="Apple snack")
+        RecipeIngredient.objects.create(recipe=apple_recipe, food_item=self.apple, grams=150)
+        services.add_food(self.user, DAY, Section.BREAKFAST, self.apple, grams=80)
+        self.assertEqual(services.add_recipe(self.user, DAY, Section.BREAKFAST, self.porridge), 2)
+        logs = FoodLog.objects.filter(user=self.user, day=DAY, section="breakfast")
+        self.assertEqual(sorted((log.food_item.title, log.grams) for log in logs),
+                         [("Apple", 80), ("Milk", 250), ("Oats", 60)])
+        services.add_recipe(self.user, DAY, Section.BREAKFAST, apple_recipe)
+        self.assertEqual(sorted((log.food_item.title, log.grams) for log in logs.all()),
+                         [("Apple", 80), ("Apple", 150)])
+        self.assertEqual(MealRecipe.objects.get(user=self.user, day=DAY, section="breakfast").recipe, apple_recipe)
+
+    def test_copy_and_clear(self):
+        services.add_recipe(self.user, DAY, Section.BREAKFAST, self.porridge)
+        services.add_food(self.user, DAY, Section.BREAKFAST, self.apple)
+        to_day = date(2026, 11, 29)
+        self.assertEqual(services.copy_section(self.user, DAY, Section.BREAKFAST, to_day), 3)
+        self.assertEqual(FoodLog.objects.filter(user=self.user, day=to_day, section="breakfast").count(), 3)
+        self.assertTrue(MealRecipe.objects.filter(user=self.user, day=to_day, section="breakfast").exists())
+        self.assertEqual(services.clear_section(self.user, DAY, Section.BREAKFAST), 3)
+        self.assertFalse(FoodLog.objects.filter(user=self.user, day=DAY).exists())
+        self.assertFalse(MealRecipe.objects.filter(user=self.user, day=DAY).exists())
+        # Editing the logs of a recipe never changes the recipe
+        self.assertEqual(self.porridge.recipe_ingredients.count(), 2)
+
+    def test_recent_food_items(self):
+        services.add_food(self.user, DAY, Section.BREAKFAST, self.oats)
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple)
+        services.add_food(self.user, DAY, Section.DINNER, self.oats)
+        services.add_food(self.other, DAY, Section.DINNER, self.milk)
+        self.assertEqual(services.recent_food_items(self.user), [self.oats, self.apple])
+
+
+@override_settings(NUTRITION_ESTIMATOR="none")
+class DiaryViewsTest(DiaryFixtures):
+
+    def test_day_page(self):
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple, grams=150)
+        response = self.client.get("/diary/2026-11-28/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        for label in ["Breakfast", "Lunch", "Dinner", "Snacks", "Apple", "150 g", "78 kcal"]:
+            self.assertIn(label, content)
+        self.assertEqual(self.client.get("/diary/").status_code, 200)
+        self.assertEqual(self.client.get("/diary/2026-02-30/").status_code, 404)
+        self.assertEqual(self.client.get("/diary/2026-11-28/brunch/foods/").status_code, 404)
+
+    def test_add_food_flow(self):
+        response = self.client.get("/diary/2026-11-28/lunch/foods/", headers=HTMX)
+        self.assertContains(response, "Add to Lunch")
+        response = self.client.get("/diary/2026-11-28/lunch/foods/?q=app",
+                                   headers={**HTMX, "HX-Target": "diary-food-results"})
+        self.assertContains(response, "Apple")
+        self.assertNotContains(response, "Oats")
+        response = self.client.post("/diary/2026-11-28/lunch/add/", {"food_item": self.apple.pk}, headers=HTMX)
+        self.assertContains(response, 'id="section-lunch"')
+        self.assertContains(response, 'id="day-summary"')
+        self.assertContains(response, 'hx-swap-oob="true"')
+        self.assertTrue(json.loads(response["HX-Trigger"])["closeSheet"])
+        log = FoodLog.objects.get(user=self.user)
+        self.assertEqual((log.day, log.section, log.grams), (DAY, "lunch", 100))
+
+    def test_new_food_flow(self):
+        response = self.client.get("/diary/2026-11-28/dinner/new-food/?title=Lasagna", headers=HTMX)
+        self.assertContains(response, 'value="Lasagna"')
+        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": "Lasagna"}, headers=HTMX)
+        self.assertEqual(response["HX-Retarget"], "#sheet-body")
+        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {
+            "title": "Lasagna", "calories_per_100g": 135, "carbs_per_100g": 12, "fat_per_100g": 6,
+            "protein_per_100g": 8,
+        }, headers=HTMX)
+        self.assertContains(response, "Lasagna")
+        self.assertEqual(FoodLog.objects.get(user=self.user).food_item.title, "Lasagna")
+
+    def test_grams_and_delete(self):
+        log = services.add_food(self.user, DAY, Section.LUNCH, self.apple)
+        response = self.client.get(f"/diary/logs/{log.pk}/grams/", headers=HTMX)
+        self.assertContains(response, 'name="grams"')
+        response = self.client.post(f"/diary/logs/{log.pk}/grams/", {"grams": "250"}, headers=HTMX)
+        self.assertContains(response, "250 g")
+        log.refresh_from_db()
+        self.assertEqual(log.grams, 250)
+        self.client.post(f"/diary/logs/{log.pk}/grams/", {"grams": "0"}, headers=HTMX)
+        log.refresh_from_db()
+        self.assertEqual(log.grams, 250)
+        self.client.post(f"/diary/logs/{log.pk}/delete/", headers=HTMX)
+        self.assertFalse(FoodLog.objects.filter(pk=log.pk).exists())
+
+    def test_other_users_logs_are_not_reachable(self):
+        log = services.add_food(self.other, DAY, Section.LUNCH, self.apple)
+        self.assertEqual(self.client.post(f"/diary/logs/{log.pk}/delete/", headers=HTMX).status_code, 404)
+        self.assertEqual(self.client.post(f"/diary/logs/{log.pk}/grams/", {"grams": 5}).status_code, 404)
+        self.assertNotContains(self.client.get("/diary/2026-11-28/"), "Apple")
+
+    def test_copy_view(self):
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple)
+        response = self.client.get("/diary/calendar/?mode=copy&day=2026-11-28&section=lunch", headers=HTMX)
+        self.assertContains(response, "Copy Lunch to")
+        response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-12-01"}, headers=HTMX)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Copied 1 item to Tue 1st Dec")
+        self.assertEqual(FoodLog.objects.filter(day=date(2026, 12, 1), section="lunch").count(), 1)
+        response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-11-28"}, headers=HTMX)
+        self.assertNotIn("closeSheet", json.loads(response["HX-Trigger"]))
+
+    def test_calendar(self):
+        services.add_food(self.user, date(2026, 11, 3), Section.LUNCH, self.apple)
+        response = self.client.get("/diary/calendar/?day=2026-11-28", headers=HTMX)
+        self.assertContains(response, 'href="/diary/2026-11-03/"')
+        self.assertContains(response, "November")
+        response = self.client.get("/diary/calendar/?day=2026-11-28&year=2026&month=11&step=next", headers=HTMX)
+        self.assertContains(response, 'href="/diary/2026-12-31/"')
+        response = self.client.get("/diary/calendar/?day=2026-11-28&year=2026&month=13", headers=HTMX)
+        self.assertEqual(response.status_code, 200)
+
+    def test_recipe_and_clear_views(self):
+        response = self.client.get("/diary/2026-11-28/breakfast/recipes/", headers=HTMX)
+        self.assertContains(response, "Porridge")
+        response = self.client.post("/diary/2026-11-28/breakfast/recipe/", {"recipe": self.porridge.pk}, headers=HTMX)
+        self.assertContains(response, "Recipe: Porridge")
+        self.assertContains(response, 'href="/recipes/porridge/"')
+        response = self.client.get("/diary/2026-11-28/breakfast/recipes/", headers=HTMX)
+        self.assertContains(response, "replaces it")
+        response = self.client.get("/diary/2026-11-28/breakfast/clear/", headers=HTMX)
+        self.assertContains(response, "This deletes 2 logged items")
+        response = self.client.post("/diary/2026-11-28/breakfast/clear/", headers=HTMX)
+        self.assertNotContains(response, "Recipe: Porridge")
+        self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Cleared 2 items")
+
+    def test_budget_and_goals(self):
+        response = self.client.get("/diary/2026-11-28/budget/", headers=HTMX)
+        self.assertContains(response, "Remaining budget")
+        self.assertContains(response, "goal 2,000")
+        response = self.client.post("/diary/2026-11-28/goals/", {
+            "calories": 1800, "carbs": 200, "fat": 60, "protein": 120,
+        }, headers=HTMX)
+        self.assertContains(response, "goal 1,800")
+        self.assertContains(response, 'hx-swap-oob="true"')
+        self.assertEqual(NutritionGoal.objects.get(user=self.user).protein, 120)
