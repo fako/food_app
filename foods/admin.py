@@ -12,7 +12,8 @@ class ShopAdmin(admin.ModelAdmin):
 
 @admin.register(FoodItem)
 class FoodItemAdmin(admin.ModelAdmin):
-    list_display = ("title", "calories", "carbs", "fat", "protein", "is_estimated", "updated_at")
-    list_filter = ("is_estimated",)
+    list_display = ("title", "calories", "carbs", "fat", "protein", "verified_at", "updated_at")
+    list_filter = (("verified_at", admin.EmptyFieldListFilter),)
+    raw_id_fields = ("verified_by",)
     search_fields = ("title",)
     readonly_fields = ("created_at", "updated_at")

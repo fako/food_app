@@ -28,3 +28,13 @@ def trigger(response: HttpResponse, **events: object) -> HttpResponse:
     merged.update(events)
     response.headers["HX-Trigger"] = json.dumps(merged)
     return response
+
+
+def stay_in_history(request: HttpRequest, response: HttpResponse) -> HttpResponse:
+    """
+    For a page that saves a form and shows itself again: replace its history entry instead of adding one, so the
+    back button still goes to where the user came from.
+    """
+    if getattr(request, "htmx", None):
+        response.headers["HX-Replace-Url"] = request.get_full_path()
+    return response

@@ -1,8 +1,18 @@
+from django.conf import settings
 from django.db import models
 from django.db.models import Case, IntegerField, Value, When
+from django.utils import timezone
 
 from common.slugs import unique_slug
 from foods.nutrients import Nutrients
+
+
+def capitalize_first(title: str) -> str:
+    """
+    Food titles always start with a capital. Only the first letter changes: "greek yoghurt" -> "Greek yoghurt".
+    """
+    title = " ".join(title.split())
+    return title[:1].upper() + title[1:]
 
 
 class Shop(models.Model):
@@ -54,14 +64,16 @@ class FoodItem(models.Model):
     """
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=200, unique=True)
-    calories = models.FloatField(default=0, help_text="kcal per gram")
-    carbs = models.FloatField(default=0, help_text="gram carbohydrates per gram")
-    fat = models.FloatField(default=0, help_text="gram fat per gram")
-    protein = models.FloatField(default=0, help_text="gram protein per gram")
-    is_estimated = models.BooleanField(
-        default=False,
-        help_text="Nutritional values were estimated by a nutrition estimator (an LLM) and not checked by a person",
-    )
+    # Nutritional values may be unknown (None): a food can be added with just a title and filled in later
+    calories = models.FloatField(null=True, blank=True, help_text="kcal per gram")
+    carbs = models.FloatField(null=True, blank=True, help_text="gram carbohydrates per gram")
+    fat = models.FloatField(null=True, blank=True, help_text="gram fat per gram")
+    protein = models.FloatField(null=True, blank=True, help_text="gram protein per gram")
+    # Verification says the values were checked. A person does that now, a verifier (like an LLM checking against
+    # sources) could do it later: then verified_by stays empty.
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="verified_food_items")
     shop = models.ForeignKey(Shop, null=True, blank=True, on_delete=models.SET_NULL, related_name="food_items")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -75,9 +87,22 @@ class FoodItem(models.Model):
         return self.title
 
     def save(self, *args, **kwargs) -> None:
+        self.title = capitalize_first(self.title)
         if not self.slug:
             self.slug = unique_slug(FoodItem, self.title, instance=self, reserved=("new", "estimate"))
         super().save(*args, **kwargs)
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verified_at is not None
+
+    def verify(self, user=None) -> None:
+        self.verified_at = timezone.now()
+        self.verified_by = user
+
+    def unverify(self) -> None:
+        self.verified_at = None
+        self.verified_by = None
 
     @property
     def per_gram(self) -> Nutrients:

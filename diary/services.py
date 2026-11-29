@@ -119,18 +119,20 @@ def add_food(user, day: date, section: Section, food_item: FoodItem, grams: int 
 
 
 @transaction.atomic
-def copy_section(user, day: date, section: Section, to_day: date) -> int:
+def copy_section(user, day: date, section: Section, to_day: date, to_section: Section | None = None) -> int:
     """
-    Copies the logs of a meal to the same meal on another day, and its recipe when that meal has none yet.
-    Returns the number of copied logs.
+    Copies the logs of a meal to a meal on another day (by default the same meal, but yesterday's dinner may be
+    today's lunch). The recipe is copied along when the target meal has none yet. Returns the number of copied logs.
     """
+    to_section = to_section or section
     source = get_diary_section(user, day, section)
     FoodLog.objects.bulk_create([
-        FoodLog(user=user, day=to_day, section=section, food_item=log.food_item, grams=log.grams, recipe=log.recipe)
+        FoodLog(user=user, day=to_day, section=to_section, food_item=log.food_item, grams=log.grams,
+                recipe=log.recipe)
         for log in source.logs
     ])
-    if source.meal_recipe and not MealRecipe.objects.filter(user=user, day=to_day, section=section).exists():
-        MealRecipe.objects.create(user=user, day=to_day, section=section, recipe=source.meal_recipe.recipe)
+    if source.meal_recipe and not MealRecipe.objects.filter(user=user, day=to_day, section=to_section).exists():
+        MealRecipe.objects.create(user=user, day=to_day, section=to_section, recipe=source.meal_recipe.recipe)
     return len(source.logs)
 
 

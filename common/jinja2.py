@@ -39,6 +39,13 @@ def number(value: float | int | None, decimals: int = 0) -> str:
     return "0" if formatted == "-0" else formatted
 
 
+def amount(value: float | int | None, decimals: int = 0) -> str:
+    """
+    Like number, but shows a dash for an unknown value.
+    """
+    return "–" if value is None else number(value, decimals)
+
+
 def environment(**options):
     from common.dates import short_day_label, today
     from common.icons import icon
@@ -53,4 +60,5 @@ def environment(**options):
     env.globals["today"] = today
     env.globals["day_label"] = short_day_label
     env.filters["number"] = number
+    env.filters["amount"] = amount
     return env

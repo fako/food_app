@@ -94,6 +94,11 @@ class DiaryViewsTest(DiaryFixtures):
         content = response.content.decode()
         for label in ["Breakfast", "Lunch", "Dinner", "Snacks", "Apple", "150 g", "78 kcal"]:
             self.assertIn(label, content)
+        self.assertIn('href="/foods/apple/"', content)  # a logged food opens its edit page
+        self.assertNotIn('aria-label="Verified"', content)
+        self.apple.verify()
+        self.apple.save()
+        self.assertContains(self.client.get("/diary/2026-11-28/"), 'aria-label="Verified"')
         self.assertEqual(self.client.get("/diary/").status_code, 200)
         self.assertEqual(self.client.get("/diary/2026-02-30/").status_code, 404)
         self.assertEqual(self.client.get("/diary/2026-11-28/brunch/foods/").status_code, 404)
@@ -114,16 +119,27 @@ class DiaryViewsTest(DiaryFixtures):
         self.assertEqual((log.day, log.section, log.grams), (DAY, "lunch", 100))
 
     def test_new_food_flow(self):
+        response = self.client.get("/diary/2026-11-28/dinner/foods/", headers=HTMX)
+        self.assertContains(response, 'hx-get="/diary/2026-11-28/dinner/new-food/"')  # always there
         response = self.client.get("/diary/2026-11-28/dinner/new-food/?title=Lasagna", headers=HTMX)
         self.assertContains(response, 'value="Lasagna"')
-        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": "Lasagna"}, headers=HTMX)
+        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": ""}, headers=HTMX)
+        self.assertEqual(response["HX-Retarget"], "#sheet-body")
+        # Only a title is fine
+        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": "Mystery stew"}, headers=HTMX)
+        self.assertContains(response, "Mystery stew")
+        self.assertContains(response, "No nutrition values yet")
+        # Verify saves, verifies and logs
+        response = self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": "Soup", "action": "verify"},
+                                    headers=HTMX)
         self.assertEqual(response["HX-Retarget"], "#sheet-body")
         response = self.client.post("/diary/2026-11-28/dinner/new-food/", {
             "title": "Lasagna", "calories_per_100g": 135, "carbs_per_100g": 12, "fat_per_100g": 6,
-            "protein_per_100g": 8,
+            "protein_per_100g": 8, "action": "verify",
         }, headers=HTMX)
         self.assertContains(response, "Lasagna")
-        self.assertEqual(FoodLog.objects.get(user=self.user).food_item.title, "Lasagna")
+        log = FoodLog.objects.get(user=self.user, food_item__title="Lasagna")
+        self.assertTrue(log.food_item.is_verified)
 
     def test_grams_and_delete(self):
         log = services.add_food(self.user, DAY, Section.LUNCH, self.apple)
@@ -148,13 +164,28 @@ class DiaryViewsTest(DiaryFixtures):
     def test_copy_view(self):
         services.add_food(self.user, DAY, Section.LUNCH, self.apple)
         response = self.client.get("/diary/calendar/?mode=copy&day=2026-11-28&section=lunch", headers=HTMX)
-        self.assertContains(response, "Copy Lunch to")
+        self.assertContains(response, "Copy lunch to")
+        self.assertContains(response, 'value="lunch" class="peer sr-only"\n                           checked')
+        response = self.client.get("/diary/calendar/?mode=copy&day=2026-11-28&section=lunch&to_section=dinner",
+                                   headers=HTMX)
+        self.assertContains(response, 'value="dinner" class="peer sr-only"\n                           checked')
         response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-12-01"}, headers=HTMX)
         self.assertEqual(response.status_code, 204)
-        self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Copied 1 item to Tue 1st Dec")
+        self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Copied 1 item to lunch Tue 1st Dec")
         self.assertEqual(FoodLog.objects.filter(day=date(2026, 12, 1), section="lunch").count(), 1)
         response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-11-28"}, headers=HTMX)
         self.assertNotIn("closeSheet", json.loads(response["HX-Trigger"]))
+        # Another meal: yesterday's lunch becomes today's dinner
+        response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-12-02", "to_section": "dinner"},
+                                    headers=HTMX)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(FoodLog.objects.filter(day=date(2026, 12, 2), section="dinner").count(), 1)
+        # Another meal on the day that is on screen updates that meal in place
+        response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-11-28", "to_section": "snacks"},
+                                    headers=HTMX)
+        self.assertContains(response, 'id="section-snacks"')
+        self.assertEqual(response.content.decode().count('hx-swap-oob="true"'), 2)
+        self.assertEqual(FoodLog.objects.filter(day=DAY, section="snacks").count(), 1)
 
     def test_calendar(self):
         services.add_food(self.user, date(2026, 11, 3), Section.LUNCH, self.apple)

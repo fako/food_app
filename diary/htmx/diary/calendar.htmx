@@ -1,16 +1,33 @@
 {% from "components.htmx" import sheet_header %}
 {% if mode == "copy" %}
-    {{ sheet_header("Copy " ~ section.label ~ " to…", "From " ~ day_label(selected)) }}
+    {{ sheet_header("Copy " ~ section.label|lower ~ " to…", "From " ~ section.label|lower ~ " " ~ day_label(selected)|lower) }}
+    {# The meal to copy to: a dinner on one day might be a lunch on the next #}
+    <form id="copy-target" class="mb-4">
+        <p class="label mb-1.5">Meal</p>
+        <div class="grid grid-cols-4 gap-1 rounded-xl bg-brand-50 p-1 ring-1 ring-brand-100">
+            {% for option in sections %}
+                <label class="cursor-pointer">
+                    <input type="radio" name="to_section" value="{{ option.value }}" class="peer sr-only"
+                           {% if option == to_section %}checked{% endif %}>
+                    <span class="block rounded-lg px-1 py-2 text-center text-xs font-semibold text-gray-500
+                                 peer-checked:bg-white peer-checked:text-brand-800 peer-checked:shadow-sm
+                                 peer-focus-visible:outline-2 peer-focus-visible:outline-brand-600">{{ option.label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+        <p class="label mt-4">Day</p>
+    </form>
 {% else %}
     {{ sheet_header("Go to day") }}
 {% endif %}
+{% set include_target = 'hx-include="#copy-target"' if mode == "copy" else "" %}
 {% set base_query = "mode=" ~ mode ~ "&day=" ~ selected ~ ("&section=" ~ section.value if section else "") %}
 
 <form class="flex items-center gap-2" hx-get="/diary/calendar/?{{ base_query }}" hx-target="#sheet-body"
-      hx-swap="innerHTML" hx-trigger="change">
+      hx-swap="innerHTML" hx-trigger="change" {{ include_target|safe }}>
     <button type="button" class="icon-btn shrink-0 text-brand-700 hover:bg-brand-50" aria-label="Previous month"
             hx-get="/diary/calendar/?{{ base_query }}&year={{ year }}&month={{ month }}&step=previous"
-            hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("chevron-left", "size-5") }}</button>
+            hx-target="#sheet-body" hx-swap="innerHTML" {{ include_target|safe }}>{{ icon("chevron-left", "size-5") }}</button>
     <select name="month" class="input flex-1 py-2" aria-label="Month">
         {% for number, name in months %}
             <option value="{{ number }}" {% if number == month %}selected{% endif %}>{{ name }}</option>
@@ -23,7 +40,7 @@
     </select>
     <button type="button" class="icon-btn shrink-0 text-brand-700 hover:bg-brand-50" aria-label="Next month"
             hx-get="/diary/calendar/?{{ base_query }}&year={{ year }}&month={{ month }}&step=next"
-            hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("chevron-right", "size-5") }}</button>
+            hx-target="#sheet-body" hx-swap="innerHTML" {{ include_target|safe }}>{{ icon("chevron-right", "size-5") }}</button>
 </form>
 
 <div class="mt-4 grid grid-cols-7 text-center text-xs font-medium text-gray-400">
@@ -41,10 +58,9 @@
                  ("text-gray-900 hover:bg-brand-50" if in_month else "text-gray-300 hover:bg-gray-50")) %}
             <div>
                 {% if mode == "copy" %}
-                    <button type="button" class="{{ classes }} disabled:cursor-not-allowed disabled:opacity-40"
-                            {% if is_selected %}disabled{% endif %}
+                    <button type="button" class="{{ classes }}"
                             hx-post="/diary/{{ selected }}/{{ section.value }}/copy/" hx-vals='{"to": "{{ cell }}"}'
-                            hx-swap="none">
+                            hx-include="#copy-target" hx-swap="none">
                         {{ cell.day }}
                         {% if cell in logged_days %}<span class="absolute bottom-1 size-1 rounded-full {{ 'bg-white' if is_selected else 'bg-brand-500' }}"></span>{% endif %}
                     </button>

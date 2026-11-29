@@ -13,34 +13,51 @@ NUTRIENT_FIELDS = (
 
 
 def per_100g_field(label: str) -> forms.FloatField:
-    return forms.FloatField(label=label, min_value=0, max_value=1000, required=True)
+    return forms.FloatField(label=label, min_value=0, max_value=1000, required=False)
 
 
 class FoodItemForm(forms.ModelForm):
     """
     Edits a food item with nutritional values per 100 gram, while the model stores them per gram.
+    Values are optional. With verify=True the values are required, and saving marks the food as verified.
     """
     calories_per_100g = per_100g_field("Calories")
     carbs_per_100g = per_100g_field("Carbs")
     fat_per_100g = per_100g_field("Fat")
     protein_per_100g = per_100g_field("Protein")
-    # Set when the values in the form were just filled in by a nutrition estimator
-    estimated = forms.BooleanField(required=False, widget=forms.HiddenInput)
 
     class Meta:
         model = FoodItem
         fields = ["title"]
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, verify: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self.verify = verify
         self.fields["title"].widget.attrs.update(autocomplete="off")
         if self.instance.pk and not self.is_bound:
             for name, _, _ in NUTRIENT_FIELDS:
-                self.initial[f"{name}_per_100g"] = round(getattr(self.instance, name) * 100, 1)
+                value = getattr(self.instance, name)
+                self.initial[f"{name}_per_100g"] = None if value is None else round(value * 100, 1)
 
     @property
     def nutrient_fields(self) -> list[tuple[forms.BoundField, str]]:
         return [(self[f"{name}_per_100g"], unit) for name, _, unit in NUTRIENT_FIELDS]
+
+    @property
+    def can_verify(self) -> bool:
+        """
+        Whether every nutrient field has a value, which is what verifying needs.
+        """
+        return all(bound_field.value() not in (None, "") for bound_field, _ in self.nutrient_fields)
+
+    def clean(self) -> dict:
+        cleaned_data = super().clean()
+        if self.verify:
+            for name, _, _ in NUTRIENT_FIELDS:
+                field_name = f"{name}_per_100g"
+                if cleaned_data.get(field_name) is None and field_name not in self.errors:
+                    self.add_error(field_name, "Needed to verify")
+        return cleaned_data
 
     def apply_estimate(self, estimate: NutritionEstimate) -> "FoodItemForm":
         """
@@ -49,23 +66,34 @@ class FoodItemForm(forms.ModelForm):
         data = self.data.copy()
         for name, _, _ in NUTRIENT_FIELDS:
             data[self.add_prefix(f"{name}_per_100g")] = str(round(getattr(estimate, name), 1))
-        data[self.add_prefix("estimated")] = "True"
         return self.__class__(data, instance=self.instance, prefix=self.prefix)
 
-    def save(self, commit: bool = True) -> FoodItem:
+    def save(self, commit: bool = True, user=None) -> FoodItem:
         food_item = super().save(commit=False)
         changed_values = False
         for name, _, _ in NUTRIENT_FIELDS:
             per_100g = self.cleaned_data[f"{name}_per_100g"]
+            current = getattr(food_item, name)
             # The form shows one decimal, so only a difference at that precision is a change
-            if food_item.pk is None or round(getattr(food_item, name) * 100, 1) != round(per_100g, 1):
+            current_100g = None if current is None else round(current * 100, 1)
+            new_100g = None if per_100g is None else round(per_100g, 1)
+            if food_item.pk is None or current_100g != new_100g:
                 changed_values = True
-                setattr(food_item, name, per_100g / 100)
-        if self.cleaned_data.get("estimated"):
-            food_item.is_estimated = True
+                setattr(food_item, name, None if per_100g is None else per_100g / 100)
+        if self.verify:
+            food_item.verify(user)
         elif changed_values:
-            # A person typed the values, so they are no longer just an estimate
-            food_item.is_estimated = False
+            # Values that were checked are no longer checked once they change
+            food_item.unverify()
         if commit:
             food_item.save()
         return food_item
+
+
+def food_item_form(request, instance: FoodItem | None = None, initial: dict | None = None) -> FoodItemForm:
+    """
+    The food form for a request. Submitting with the button named "action" and value "verify" verifies the food.
+    """
+    data = request.POST if request.method == "POST" else None
+    verify = data is not None and data.get("action") == "verify"
+    return FoodItemForm(data, instance=instance, initial=initial, verify=verify)

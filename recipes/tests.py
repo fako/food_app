@@ -45,6 +45,8 @@ class RecipeViewsTest(TestCase):
 
     def test_new_ingredient(self):
         Recipe.objects.create(title="Porridge")
+        response = self.client.get("/recipes/porridge/ingredients/", headers=HTMX)
+        self.assertContains(response, 'hx-get="/recipes/porridge/ingredients/new-food/"')  # always there
         response = self.client.post("/recipes/porridge/ingredients/new-food/", {
             "title": "Honey", "calories_per_100g": 304, "carbs_per_100g": 82, "fat_per_100g": 0,
             "protein_per_100g": 0.3,

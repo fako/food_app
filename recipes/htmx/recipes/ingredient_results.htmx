@@ -1,4 +1,4 @@
-{% from "components.htmx" import nutrition_line, estimated_badge, empty_state %}
+{% from "components.htmx" import nutrition_line, verified_icon, empty_state %}
 {% if food_items %}
     <ul class="divide-y divide-gray-100">
         {% for food_item in food_items %}
@@ -9,9 +9,9 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                             <span class="truncate text-sm font-medium text-gray-900">{{ food_item.title }}</span>
-                            {% if food_item.is_estimated %}{{ estimated_badge() }}{% endif %}
+                            {{ verified_icon(food_item) }}
                         </div>
-                        {{ nutrition_line(food_item.per_100g) }} <span class="text-xs text-gray-400">per 100 g</span>
+                        {{ nutrition_line(food_item.per_100g) }} {% if not food_item.per_100g.is_empty %}<span class="text-xs text-gray-400">per 100 g</span>{% endif %}
                     </div>
                     <span class="shrink-0 text-brand-600">{{ icon("plus", "size-5") }}</span>
                 </button>
@@ -23,13 +23,11 @@
 {% else %}
     {{ empty_state("Search for a food to add") }}
 {% endif %}
-{% if query %}
-    <div class="mt-3 border-t border-gray-100 pt-3">
-        <button type="button" class="btn-accent w-full"
-                hx-get="/recipes/{{ recipe.slug }}/ingredients/new-food/?title={{ query|urlencode }}"
-                hx-target="#sheet-body" hx-swap="innerHTML">
-            {{ icon("plus", "size-5") }} Create “{{ query }}”
-            {% if estimator.is_available() %}<span class="text-xs font-normal">with estimated nutrition</span>{% endif %}
-        </button>
-    </div>
-{% endif %}
+{# Always at the bottom: when a food is missing, add it here and it becomes an ingredient when saved #}
+<div class="mt-3 border-t border-gray-100 pt-3">
+    <button type="button" class="btn-accent w-full"
+            hx-get="/recipes/{{ recipe.slug }}/ingredients/new-food/{% if query %}?title={{ query|urlencode }}{% endif %}"
+            hx-target="#sheet-body" hx-swap="innerHTML">
+        {{ icon("plus", "size-5") }} Add food{% if query %} “{{ query }}”{% endif %}
+    </button>
+</div>

@@ -29,17 +29,37 @@
 
 {% macro nutrition_line(nutrients, cls="text-xs text-gray-500") %}
     <span class="{{ cls }}">
-        <span class="font-medium text-gray-700">{{ nutrients.calories|number }} kcal</span>
-        · C {{ nutrients.carbs|number(1) }} · F {{ nutrients.fat|number(1) }} · P {{ nutrients.protein|number(1) }}
+        {% if nutrients.is_empty %}
+            <span class="italic text-gray-400">No nutrition values yet</span>
+        {% else %}
+            {# Macros without a value are left out entirely #}
+            <span class="font-medium text-gray-700">{{ nutrients.calories|amount }} kcal</span>
+            {%- for letter, value in [("C", nutrients.carbs), ("F", nutrients.fat), ("P", nutrients.protein)] %}
+                {%- if value is not none %} · {{ letter }} {{ value|number(1) }}{% endif %}
+            {%- endfor %}
+        {% endif %}
     </span>
 {% endmacro %}
 
 
-{% macro estimated_badge() %}
-    <span class="inline-flex items-center gap-0.5 rounded-full bg-accent-300/40 px-1.5 py-0.5 text-[0.65rem] font-semibold
-                 uppercase tracking-wide text-amber-800" title="Nutritional values are an AI estimate">
-        {{ icon("sparkles", "size-3") }} estimate
-    </span>
+{# Shown after the title of a food whose values were verified #}
+{% macro verified_icon(food_item) %}
+    {% if food_item.is_verified %}
+        <span class="inline-flex shrink-0 text-brand-600" title="Verified" aria-label="Verified">{{ icon("verified", "size-4", 2) }}</span>
+    {% endif %}
+{% endmacro %}
+
+
+{#
+    Saves the food form and marks it verified. Greyed out until every nutrient field has a value: app.js keeps
+    that up to date while typing.
+#}
+{% macro verify_button(form, cls="") %}
+    <button type="submit" name="action" value="verify" data-verify-button
+            class="btn-primary {{ cls }} disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 disabled:opacity-100"
+            {% if not form.can_verify %}disabled{% endif %}>
+        {{ icon("verified", "size-5") }} Verify
+    </button>
 {% endmacro %}
 
 

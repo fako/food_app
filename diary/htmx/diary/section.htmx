@@ -1,7 +1,7 @@
 {# One meal of the day as an accordion. Expects `section` (a DiarySection) and `day`. #}
-{% from "components.htmx" import swipe_row, grams_button, nutrition_line %}
+{% from "components.htmx" import swipe_row, grams_button, nutrition_line, verified_icon %}
 {% set key = section.key %}
-<section id="section-{{ key }}" class="card" data-accordion="diary-{{ key }}">
+<section id="section-{{ key }}" class="card" data-accordion="diary-{{ key }}" {% if section_oob %}hx-swap-oob="true"{% endif %}>
     <div class="flex items-center gap-0.5 py-1.5 pr-1.5 pl-1">
         <button type="button" data-accordion-toggle aria-expanded="true" aria-controls="section-{{ key }}-panel"
                 class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-brand-50/60">
@@ -39,10 +39,13 @@
                 {% for log in section.logs %}
                     {% call swipe_row("/diary/logs/" ~ log.id ~ "/delete/", "#section-" ~ key) %}
                         <div class="flex items-center gap-3 py-2.5 pr-3 pl-4">
-                            <div class="min-w-0 flex-1">
-                                <div class="truncate text-sm font-medium text-gray-900">{{ log.food_item.title }}</div>
+                            <a href="/foods/{{ log.food_item.slug }}/" class="block min-w-0 flex-1" draggable="false">
+                                <span class="flex items-center gap-1.5">
+                                    <span class="truncate text-sm font-medium text-gray-900">{{ log.food_item.title }}</span>
+                                    {{ verified_icon(log.food_item) }}
+                                </span>
                                 {{ nutrition_line(log.nutrients) }}
-                            </div>
+                            </a>
                             {{ grams_button("/diary/logs/" ~ log.id ~ "/grams/", log.grams) }}
                         </div>
                     {% endcall %}
@@ -54,11 +57,11 @@
         {% if section.meal_recipe %}
             <div class="border-t border-gray-100 p-2">
                 <a href="/recipes/{{ section.meal_recipe.recipe.slug }}/"
-                   class="flex items-center gap-3 rounded-xl bg-accent-300/25 px-3 py-2.5 text-sm font-medium text-amber-900
-                          ring-1 ring-accent-300/60 hover:bg-accent-300/40">
-                    {{ icon("recipes", "size-5 text-amber-600") }}
+                   class="flex items-center gap-3 rounded-xl bg-brand-50 px-3 py-2.5 text-sm font-semibold text-brand-800
+                          ring-1 ring-brand-200 hover:bg-brand-100">
+                    {{ icon("recipes", "size-5 text-brand-700") }}
                     <span class="min-w-0 flex-1 truncate">Recipe: {{ section.meal_recipe.recipe.title }}</span>
-                    {{ icon("chevron-right", "size-4 text-amber-600") }}
+                    {{ icon("chevron-right", "size-4 text-brand-700") }}
                 </a>
             </div>
         {% endif %}

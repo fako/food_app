@@ -1,11 +1,11 @@
 {#
     The per 100 gram nutrient fields of a FoodItemForm, with the option to let the nutrition estimator fill them in.
-    Swapped as a whole by foods:estimate. Set auto_estimate to estimate as soon as this is shown.
+    All values are optional. Swapped as a whole by foods:estimate. Set auto_estimate to estimate as soon as this is shown.
 #}
 {% from "components.htmx" import field %}
 <div id="nutrient-fields" class="space-y-3">
     <div class="flex items-center justify-between gap-2">
-        <span class="text-sm font-semibold text-brand-900">Per 100 gram</span>
+        <span class="text-sm font-semibold text-brand-900">Per 100 gram <span class="font-normal text-gray-400">(optional)</span></span>
         {% if estimator.is_available() %}
             <button type="button" class="btn-secondary px-3 py-1.5"
                     hx-post="/foods/estimate/" hx-target="#nutrient-fields" hx-swap="outerHTML"
@@ -19,13 +19,12 @@
         <p class="rounded-xl bg-orange-50 px-3 py-2 text-sm text-orange-800 ring-1 ring-orange-200">{{ estimate_error }}</p>
     {% elif just_estimated %}
         <p class="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-            Estimated by {{ estimator.label }}. Check the values against the package if you have it.
+            Estimated by {{ estimator.label }}. Check the values against the package if you have it, then verify.
         </p>
     {% endif %}
     <div class="grid grid-cols-2 gap-3">
         {% for bound_field, unit in form.nutrient_fields %}
-            {{ field(bound_field, type="number", suffix=unit, attrs='step="0.1" min="0" inputmode="decimal"') }}
+            {{ field(bound_field, type="number", suffix=unit, attrs='step="0.1" min="0" inputmode="decimal" data-nutrient-input') }}
         {% endfor %}
     </div>
-    <input type="hidden" name="{{ form['estimated'].html_name }}" value="{{ 'True' if form['estimated'].value() else '' }}">
 </div>

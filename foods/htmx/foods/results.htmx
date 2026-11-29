@@ -1,4 +1,4 @@
-{% from "components.htmx" import nutrition_line, estimated_badge, empty_state %}
+{% from "components.htmx" import nutrition_line, verified_icon, empty_state %}
 {% if food_items %}
     <ul class="card divide-y divide-gray-100 overflow-hidden">
         {% for food_item in food_items %}
@@ -7,9 +7,9 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                             <span class="truncate font-medium text-gray-900">{{ food_item.title }}</span>
-                            {% if food_item.is_estimated %}{{ estimated_badge() }}{% endif %}
+                            {{ verified_icon(food_item) }}
                         </div>
-                        <div class="mt-0.5">{{ nutrition_line(food_item.per_100g) }} <span class="text-xs text-gray-400">per 100 g</span></div>
+                        <div class="mt-0.5">{{ nutrition_line(food_item.per_100g) }} {% if not food_item.per_100g.is_empty %}<span class="text-xs text-gray-400">per 100 g</span>{% endif %}</div>
                     </div>
                     {{ icon("chevron-right", "size-5 shrink-0 text-gray-300") }}
                 </a>

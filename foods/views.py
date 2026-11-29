@@ -4,8 +4,8 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 
 from common.htmx import HtmxHttpRequest, login_required, render_htmx
-from common.http import htmx_redirect, trigger
-from foods.forms import FoodItemForm
+from common.http import htmx_redirect, stay_in_history, trigger
+from foods.forms import FoodItemForm, food_item_form
 from foods.models import FoodItem
 from foods.nutrition import NutritionEstimateError, get_nutrition_estimator
 
@@ -27,9 +27,9 @@ def index(request: HtmxHttpRequest) -> HttpResponse:
 
 @login_required
 def create(request: HtmxHttpRequest) -> HttpResponse:
-    form = FoodItemForm(request.POST or None, initial={"title": request.GET.get("title", "")})
+    form = food_item_form(request, initial={"title": request.GET.get("title", "")})
     if request.method == "POST" and form.is_valid():
-        food_item = form.save()
+        food_item = form.save(user=request.user)
         return htmx_redirect(request, f"/foods/{food_item.slug}/", toast=f"Added {food_item.title}")
     return render_htmx(request, "foods/form.htmx", {
         "form": form,
@@ -41,18 +41,20 @@ def create(request: HtmxHttpRequest) -> HttpResponse:
 @login_required
 def detail(request: HtmxHttpRequest, slug: str) -> HttpResponse:
     food_item = get_object_or_404(FoodItem, slug=slug)
-    form = FoodItemForm(request.POST or None, instance=food_item)
-    saved = False
+    form = food_item_form(request, instance=food_item)
+    saved = None
     if request.method == "POST" and form.is_valid():
-        food_item = form.save()
+        food_item = form.save(user=request.user)
+        saved = "Verified" if form.verify else "Saved"
         form = FoodItemForm(instance=food_item)
-        saved = True
     response = render_htmx(request, "foods/form.htmx", {
         "form": form,
         "food_item": food_item,
         "estimator": get_nutrition_estimator(),
     })
-    return trigger(response, toast="Saved" if saved else None)
+    if request.method == "POST":
+        response = stay_in_history(request, response)
+    return trigger(response, toast=saved)
 
 
 @login_required

@@ -14,7 +14,7 @@ from recipes.models import Recipe, RecipeIngredient
 from weights.models import WeightLog
 
 
-# Typical values per 100 gram: kcal, carbs, fat, protein. Marked as estimates, so they show as such in the app.
+# Typical values per 100 gram: kcal, carbs, fat, protein. Not verified: they are typical values, not a label.
 FOODS = {
     "Rolled oats": (379, 67.7, 6.5, 13.2),
     "Semi-skimmed milk": (46, 4.8, 1.5, 3.4),
@@ -58,7 +58,6 @@ class Command(BaseCommand):
         for title, (calories, carbs, fat, protein) in FOODS.items():
             foods[title], _ = FoodItem.objects.get_or_create(title=title, defaults={
                 "calories": calories / 100, "carbs": carbs / 100, "fat": fat / 100, "protein": protein / 100,
-                "is_estimated": True,
             })
         recipes = {}
         for title, ingredients in RECIPES.items():

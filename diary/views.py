@@ -11,7 +11,7 @@ from common.http import trigger
 from diary import services
 from diary.forms import GramsForm, NutritionGoalForm
 from diary.models import FoodLog, MealRecipe, NutritionGoal, Section
-from foods.forms import FoodItemForm
+from foods.forms import food_item_form
 from foods.models import FoodItem
 from foods.nutrition import get_nutrition_estimator
 from recipes.models import Recipe
@@ -74,11 +74,17 @@ def calendar(request: HtmxHttpRequest) -> HttpResponse:
     current = today()
     selected = parse_day(request.GET.get("day"), current)
     section = None
+    to_section = None
     if mode == "copy":
         try:
             section = Section(request.GET.get("section"))
         except ValueError:
             mode = "goto"
+        else:
+            try:
+                to_section = Section(request.GET.get("to_section"))
+            except ValueError:
+                to_section = section
     try:
         year = int(request.GET.get("year") or selected.year)
         month = int(request.GET.get("month") or selected.month)
@@ -100,6 +106,8 @@ def calendar(request: HtmxHttpRequest) -> HttpResponse:
     return render(request, "diary/calendar.htmx", {
         "mode": mode,
         "section": section,
+        "to_section": to_section,
+        "sections": list(Section),
         "selected": selected,
         "current": current,
         "year": year,
@@ -144,9 +152,9 @@ def new_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpRespo
     Creates a food that could not be found and logs it right away. Offers to estimate its nutrition.
     """
     title = request.GET.get("title", "").strip()
-    form = FoodItemForm(request.POST or None, initial={"title": title})
+    form = food_item_form(request, initial={"title": title})
     if request.method == "POST" and form.is_valid():
-        food_item = form.save()
+        food_item = form.save(user=request.user)
         services.add_food(request.user, day, section, food_item)
         return render_section(request, day, section, closeSheet=True, toast=f"Added {food_item.title}")
     estimator = get_nutrition_estimator()
@@ -167,14 +175,28 @@ def new_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpRespo
 @require_POST
 def copy_section(request: HtmxHttpRequest, day: date, section: Section) -> HttpResponse:
     to_day = parse_day(request.POST.get("to"))
-    if to_day is None or to_day == day:
-        return trigger(HttpResponse(status=204), toast="Pick another day to copy to")
-    count = services.copy_section(request.user, day, section, to_day)
+    try:
+        to_section = Section(request.POST.get("to_section") or section)
+    except ValueError:
+        to_section = section
+    if to_day is None or (to_day == day and to_section == section):
+        return trigger(HttpResponse(status=204), toast="Pick another day or meal to copy to")
+    count = services.copy_section(request.user, day, section, to_day, to_section)
     noun = "item" if count == 1 else "items"
     label = short_day_label(to_day)
     if label in ("Today", "Yesterday", "Tomorrow"):
         label = label.lower()
-    return trigger(HttpResponse(status=204), closeSheet=True, toast=f"Copied {count} {noun} to {label}")
+    toast = f"Copied {count} {noun} to {to_section.label.lower()} {label}"
+    if to_day == day:
+        # The target meal is on screen, behind the sheet
+        response = render(request, "diary/copy_update.htmx", {
+            "day": day,
+            "section": services.get_diary_section(request.user, day, to_section),
+            "diary_day": services.get_diary_day(request.user, day),
+        })
+    else:
+        response = HttpResponse(status=204)
+    return trigger(response, closeSheet=True, toast=toast)
 
 
 @login_required

@@ -4,9 +4,9 @@ from django.views.decorators.http import require_POST
 from django_htmx.http import reswap, retarget
 
 from common.htmx import HtmxHttpRequest, login_required, render_htmx
-from common.http import htmx_redirect, trigger
+from common.http import htmx_redirect, stay_in_history, trigger
 from diary.forms import GramsForm
-from foods.forms import FoodItemForm
+from foods.forms import food_item_form
 from foods.models import FoodItem
 from foods.nutrition import get_nutrition_estimator
 from recipes.forms import RecipeForm
@@ -51,6 +51,8 @@ def detail(request: HtmxHttpRequest, slug: str) -> HttpResponse:
         recipe = form.save()
         saved = True
     response = render_htmx(request, "recipes/detail.htmx", {"recipe": recipe, "form": form})
+    if request.method == "POST":
+        response = stay_in_history(request, response)
     return trigger(response, toast="Saved" if saved else None)
 
 
@@ -95,9 +97,9 @@ def new_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
     """
     recipe = get_object_or_404(Recipe, slug=slug)
     title = request.GET.get("title", "").strip()
-    form = FoodItemForm(request.POST or None, initial={"title": title})
+    form = food_item_form(request, initial={"title": title})
     if request.method == "POST" and form.is_valid():
-        food_item = form.save()
+        food_item = form.save(user=request.user)
         RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item)
         return render_ingredients(request, recipe, closeSheet=True, toast=f"Added {food_item.title}")
     estimator = get_nutrition_estimator()

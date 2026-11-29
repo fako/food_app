@@ -172,6 +172,14 @@
 
     // Swipe right to delete
     let swipe = null;
+    let suppressClickUntil = 0;
+
+    document.addEventListener("click", (event) => {
+        if (Date.now() < suppressClickUntil && event.target.closest(".swipe-row > .swipe-content")) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, true);
 
     function resetSwipe(row) {
         row.classList.remove("is-open", "is-dragging");
@@ -190,7 +198,8 @@
 
     document.addEventListener("pointerdown", (event) => {
         const content = event.target.closest(".swipe-row > .swipe-content");
-        if (!content || event.button !== 0 || event.target.closest("button, input, a, select, textarea, form")) {
+        // Links may start a swipe (the food title is one), buttons and inputs may not
+        if (!content || event.button !== 0 || event.target.closest("button, input, select, textarea, form")) {
             return;
         }
         swipe = { row: content.parentElement, content, x: event.clientX, y: event.clientY, dx: 0,
@@ -220,6 +229,7 @@
         const { row, dx, active } = swipe;
         swipe = null;
         if (!active) { return; }
+        suppressClickUntil = Date.now() + 400;  // the click that ends a swipe should not follow a link
         if (dx > row.offsetWidth * 0.3) {
             openSwipe(row);
         } else {
@@ -234,6 +244,25 @@
         const cancel = event.target.closest("[data-swipe-cancel]");
         if (cancel) {
             resetSwipe(cancel.closest(".swipe-row"));
+        }
+    });
+
+    // Verify buttons are only enabled when every nutrient field of their form has a value
+    function updateVerifyButtons(form) {
+        if (!form) { return; }
+        const buttons = form.querySelectorAll("[data-verify-button]");
+        if (!buttons.length) { return; }
+        const inputs = Array.from(form.querySelectorAll("[data-nutrient-input]"));
+        const complete = inputs.length > 0 && inputs.every((input) => input.value.trim() !== "");
+        buttons.forEach((button) => {
+            button.disabled = !complete;
+            button.title = complete ? "" : "Fill in all values to verify";
+        });
+    }
+
+    document.addEventListener("input", (event) => {
+        if (event.target.matches && event.target.matches("[data-nutrient-input]")) {
+            updateVerifyButtons(event.target.closest("form"));
         }
     });
 
@@ -253,18 +282,27 @@
         }
     }, true);
 
-    // Back buttons
+    // Back buttons. Captured on document, so this runs before HTMX follows the (boosted) link itself.
     document.addEventListener("click", (event) => {
         const back = event.target.closest("[data-back]");
         if (!back) { return; }
         // HTMX marks the history entries it pushes, so then the previous entry is one of our pages
         if (window.history.state && window.history.state.htmx) {
             event.preventDefault();
+            event.stopPropagation();
             window.history.back();
         }
-    });
+    }, true);
 
     // Restore UI state on page load and whenever HTMX inserts new content
-    document.addEventListener("htmx:load", (event) => { restoreAccordions(event.detail.elt); });
-    document.addEventListener("DOMContentLoaded", () => { restoreAccordions(document); });
+    function restore(root) {
+        restoreAccordions(root);
+        // Also when only the nutrient fields were swapped, like after an estimate
+        const form = root.closest ? root.closest("form") : null;
+        if (form) { updateVerifyButtons(form); }
+        root.querySelectorAll("form").forEach(updateVerifyButtons);
+    }
+
+    document.addEventListener("htmx:load", (event) => { restore(event.detail.elt); });
+    document.addEventListener("DOMContentLoaded", () => { restore(document); });
 })();

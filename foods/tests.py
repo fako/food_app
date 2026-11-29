@@ -12,14 +12,14 @@ from foods.nutrition import (NoNutritionEstimator, NutritionEstimate, NutritionE
                              OpenAINutritionEstimator, get_nutrition_estimator)
 
 
-def food_form_data(title="Apple", calories=52, carbs=13.8, fat=0.2, protein=0.3, estimated=""):
+def food_form_data(title="Apple", calories=52, carbs=13.8, fat=0.2, protein=0.3, **extra):
     return {
         "title": title,
-        "calories_per_100g": calories,
-        "carbs_per_100g": carbs,
-        "fat_per_100g": fat,
-        "protein_per_100g": protein,
-        "estimated": estimated,
+        "calories_per_100g": "" if calories is None else calories,
+        "carbs_per_100g": "" if carbs is None else carbs,
+        "fat_per_100g": "" if fat is None else fat,
+        "protein_per_100g": "" if protein is None else protein,
+        **extra,
     }
 
 
@@ -46,6 +46,13 @@ class FoodItemModelTest(TestCase):
                          ["Apple", "Apple pie", "Pineapple"])
         self.assertEqual([item.title for item in FoodItem.objects.search("pie apple")], ["Apple pie"])
 
+    def test_title_starts_with_capital(self):
+        self.assertEqual(FoodItem.objects.create(title="  greek  yoghurt ").title, "Greek yoghurt")
+        self.assertEqual(FoodItem.objects.create(title="iJsbergsla").title, "IJsbergsla")
+        form = FoodItemForm(food_form_data(title="banana"))
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.save().title, "Banana")
+
     def test_nutrients(self):
         item = FoodItem(title="Rice", calories=1.3, carbs=0.28, fat=0.003, protein=0.027)
         self.assertAlmostEqual(item.nutrients(150).calories, 195)
@@ -60,28 +67,50 @@ class FoodItemFormTest(TestCase):
         item = form.save()
         self.assertAlmostEqual(item.calories, 0.52)
         self.assertAlmostEqual(item.carbs, 0.138)
-        self.assertFalse(item.is_estimated)
+        self.assertFalse(item.is_verified)
 
     def test_shows_per_100g(self):
         item = FoodItem.objects.create(title="Apple", calories=0.52, carbs=0.138)
         form = FoodItemForm(instance=item)
         self.assertEqual(form.initial["calories_per_100g"], 52.0)
 
-    def test_estimated_flag(self):
-        item = FoodItemForm(food_form_data(estimated="True")).save()
-        self.assertTrue(item.is_estimated)
-        # Saving without changes keeps it an estimate, even though the form rounds to one decimal
+    def test_values_are_optional(self):
+        form = FoodItemForm(food_form_data(title="Mystery stew", calories=None, carbs=None, fat=None, protein=None))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.can_verify)
+        item = form.save()
+        self.assertIsNone(item.calories)
+        self.assertTrue(item.per_100g.is_empty)
+        self.assertEqual(item.nutrients(150).calories, None)
+        form = FoodItemForm(food_form_data(calories=120, carbs=None, fat=None, protein=None), instance=item)
+        self.assertTrue(form.is_valid())
+        self.assertAlmostEqual(form.save().calories, 1.2)
+        self.assertEqual(FoodItemForm(instance=item).initial["carbs_per_100g"], None)
+
+    def test_verify_needs_all_values(self):
+        form = FoodItemForm(food_form_data(protein=None), verify=True)
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors["protein_per_100g"], ["Needed to verify"])
+
+    def test_verification(self):
+        user = get_user_model().objects.create_user("checker")
+        item = FoodItemForm(food_form_data(), verify=True).save(user=user)
+        self.assertTrue(item.is_verified)
+        self.assertEqual(item.verified_by, user)
+        # Saving without changes keeps it verified, even though the form rounds to one decimal
         item.calories = 0.52345
         item.save()
         form = FoodItemForm(food_form_data(calories=52.3), instance=item)
         self.assertTrue(form.is_valid())
-        self.assertTrue(form.save().is_estimated)
+        self.assertTrue(form.save().is_verified)
         item.refresh_from_db()
         self.assertAlmostEqual(item.calories, 0.52345)
-        # Correcting a value makes it a checked value
+        # Changing a value removes the verification
         form = FoodItemForm(food_form_data(calories=60), instance=item)
         self.assertTrue(form.is_valid())
-        self.assertFalse(form.save().is_estimated)
+        item = form.save()
+        self.assertFalse(item.is_verified)
+        self.assertIsNone(item.verified_by)
 
     def test_validation(self):
         form = FoodItemForm(food_form_data(calories=-1))
@@ -189,17 +218,44 @@ class FoodViewsTest(TestCase):
         self.assertEqual(json.loads(response["HX-Location"])["path"], "/foods/apple/")
         response = self.client.get("/foods/apple/")
         self.assertContains(response, 'value="52.0"')
-        response = self.client.post("/foods/apple/", food_form_data(title="Green apple", calories=50))
+        response = self.client.post("/foods/apple/", food_form_data(title="Green apple", calories=50),
+                                    headers={"HX-Request": "true", "HX-Boosted": "true"})
         self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Saved")
+        self.assertEqual(response["HX-Replace-Url"], "/foods/apple/")  # saving adds no history entry
         item = FoodItem.objects.get(slug="apple")
         self.assertEqual(item.title, "Green apple")
         self.assertAlmostEqual(item.calories, 0.5)
+
+    def test_verify_button(self):
+        response = self.client.post("/foods/new/", food_form_data(title="Bare", calories=None, carbs=None, fat=None,
+                                                                   protein=None))
+        item = FoodItem.objects.get(slug="bare")
+        response = self.client.get("/foods/bare/")
+        self.assertRegex(response.content.decode(), r'value="verify" data-verify-button[^>]*\s+disabled>')
+        self.assertContains(response, "Not verified yet")
+        response = self.client.post("/foods/bare/", food_form_data(title="Bare", action="verify"))
+        self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Verified")
+        self.assertContains(response, "Verified ")
+        item.refresh_from_db()
+        self.assertEqual(item.verified_by, self.user)
+        results = self.client.get("/foods/?q=bare", headers={"HX-Request": "true", "HX-Target": "food-results"})
+        self.assertContains(results, 'aria-label="Verified"')
+        # Verifying with a missing value is refused
+        response = self.client.post("/foods/bare/", food_form_data(title="Bare", fat=None, action="verify"))
+        self.assertContains(response, "Needed to verify")
+
+    def test_listing_leaves_out_missing_macros(self):
+        FoodItem.objects.create(title="Half known", calories=1.2, carbs=0.3)
+        results = self.client.get("/foods/?q=half", headers={"HX-Request": "true", "HX-Target": "food-results"})
+        content = " ".join(results.content.decode().split())
+        self.assertIn("120 kcal</span> · C 30", content)
+        self.assertNotIn("· F", content)
+        self.assertNotIn("· P", content)
 
     def test_estimate_view(self):
         with mock.patch("foods.views.get_nutrition_estimator", return_value=FakeEstimator()):
             response = self.client.post("/foods/estimate/", {"title": "Banana"})
             self.assertContains(response, 'value="89.0"')
-            self.assertContains(response, 'name="estimated" value="True"')
             self.assertContains(response, "Estimated by Fake")
             response = self.client.post("/foods/estimate/", {"title": ""})
             self.assertContains(response, "Give the food a name first.")
