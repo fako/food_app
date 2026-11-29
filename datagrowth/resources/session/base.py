@@ -153,24 +153,22 @@ class SessionResource(Resource[MainResourceSignatureType], Generic[MainResourceT
 
         return resource
 
-    def _require_delegated_access(self) -> None:
+    @property
+    def success(self) -> bool:
+        return self.main.success
+
+    @property
+    def content(self) -> tuple[str | None, Any]:
+        return self.main.content
+
+    def next(self) -> Self | None:
+        # Check current session validity before trying to continue extracting.
         if not self.is_ready():
             raise DGSessionNotReady("SessionResource is not ready.", resource=self)
         if not self.is_completed():
             raise DGSessionNotCompleted("SessionResource is not completed.", resource=self)
 
-    @property
-    def success(self) -> bool:
-        self._require_delegated_access()
-        return self.main.success
-
-    @property
-    def content(self) -> tuple[str | None, Any]:
-        self._require_delegated_access()
-        return self.main.content
-
-    def next(self) -> Self | None:
-        self._require_delegated_access()
+        # Set the guaranteed valid Session on the next Resource to allow extraction continuation.
         next_main = self.main.next()
         if next_main is None:
             return None
@@ -235,20 +233,6 @@ class SessionResource(Resource[MainResourceSignatureType], Generic[MainResourceT
         """
         raise NotImplementedError
 
-    def prepare_session_step_inputs(self, step: ResourceStep, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
-        """
-        Prepare inputs for a session step using state collected by earlier steps.
-        Override this method to pass data from the Session to a later step.
-        """
-        return args, kwargs
-
-    def prepare_session_step_signature(self, step: ResourceStep, signature: Signature) -> Signature:
-        """
-        Prepare a session step signature using state collected by earlier steps.
-        Override this method to add auth data without exposing it as step inputs.
-        """
-        return signature
-
     def extract_main(self) -> None:
         assert self.signature, "Cannot extract main when SessionResource.signature is not set"
         # Prepare the initial signature from the stored args/kwargs
@@ -299,14 +283,7 @@ class SessionResource(Resource[MainResourceSignatureType], Generic[MainResourceT
             # Start step extraction if we hit a non-completed step
             step_resource = step.build_resource()
             try:
-                step_args, step_kwargs = self.prepare_session_step_inputs(step, args, kwargs)
-                initial_signature = step_resource.prepare_extract(*step_args, **step_kwargs)
-                step_signature = self.prepare_session_step_signature(step, initial_signature)
-                if step_signature is initial_signature:
-                    step_resource = step_resource.extract(*step_args, **step_kwargs)
-                else:
-                    step_resource.signature = step_signature
-                    step_resource = step_resource.extract()
+                step_resource = step_resource.extract(*args, **kwargs)
                 step_resource.close()
             except ValidationError as error:
                 raise DGSessionInputRequired(
