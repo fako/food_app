@@ -6,7 +6,8 @@ web/__init__.py and picks up the app exported there.
 """
 import os
 
-from celery import Celery
+from celery import Celery, bootsteps
+from celery.worker.components import Beat
 
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "web.settings")
@@ -24,6 +25,24 @@ app.conf.update(
 )
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
+
+
+class EmbeddedBeat(Beat):
+    """
+    Starts beat inside the worker, like `celery worker --beat` does, because the runtime starts the worker without
+    that flag. Beat queues the periodic jobs in CELERY_BEAT_SCHEDULE. When the worker does get --beat, Celery's own
+    step runs beat and this one stays out of the way.
+    Every worker of this app starts a beat: the jobs it queues have to cope with running twice at the same time.
+    """
+
+    label = "EmbeddedBeat"
+
+    def __init__(self, worker, beat=False, **kwargs):
+        bootsteps.StartStopStep.__init__(self, worker, beat=beat, **kwargs)
+        self.enabled = not beat
+
+
+app.steps["worker"].add(EmbeddedBeat)
 
 
 @app.task(bind=True, ignore_result=True)

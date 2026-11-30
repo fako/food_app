@@ -75,6 +75,9 @@ class FoodItem(models.Model):
     verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="verified_food_items")
     shop = models.ForeignKey(Shop, null=True, blank=True, on_delete=models.SET_NULL, related_name="food_items")
+    # When the background job last asked an LLM to fill in missing values, so a food it can't answer for
+    # waits a while before it is asked about again (see foods.autofill)
+    estimation_attempted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

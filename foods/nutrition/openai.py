@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 
+from foods.nutrients import Nutrients
 from foods.nutrition.base import NutritionEstimate, NutritionEstimateError, NutritionEstimator
 
 
@@ -21,7 +22,7 @@ class OpenAINutritionEstimator(NutritionEstimator):
     def is_available(self) -> bool:
         return bool(settings.OPENAI_API_KEY)
 
-    def estimate(self, title: str) -> NutritionEstimate:
+    def estimate(self, title: str, known: Nutrients | None = None) -> NutritionEstimate:
         # Imported here, so the app runs without the LLM dependencies being loaded until they are needed
         import datagrowth.resources.http.extractors.requests  # noqa: F401 (registers the HTTP extractor)
         import datagrowth.resources.storage.file_system  # noqa: F401 (registers the storage)
@@ -31,7 +32,7 @@ class OpenAINutritionEstimator(NutritionEstimator):
         if not title:
             raise NutritionEstimateError("Give the food a name first.")
         try:
-            resource = OpenaiPromptResource(llm=OPENAI_DEFAULT_TAG, config={"api_key": settings.OPENAI_API_KEY})
+            resource = OpenaiPromptResource(llm=OPENAI_DEFAULT_TAG, config={"_api_key": settings.OPENAI_API_KEY})
             resource = resource.extract(self.template, NutritionEstimate, context={"title": title})
         except Exception as error:  # network problems, missing key and such
             logger.exception("Nutrition estimate failed for %s", title)

@@ -8,8 +8,11 @@ from django.test import TestCase, override_settings
 from diary.models import FoodLog
 from foods.forms import FoodItemForm
 from foods.models import FoodItem
-from foods.nutrition import (NoNutritionEstimator, NutritionEstimate, NutritionEstimateError,
-                             OpenAINutritionEstimator, get_nutrition_estimator)
+from foods import autofill
+from foods.nutrients import Nutrients
+from foods.nutrition import (AnthropicNutritionEstimator, NoNutritionEstimator, NutritionEstimate,
+                             NutritionEstimateError, OpenAINutritionEstimator, get_nutrition_estimator)
+from foods.tasks import fill_missing_nutrition
 
 
 def food_form_data(title="Apple", calories=52, carbs=13.8, fat=0.2, protein=0.3, **extra):
@@ -30,7 +33,7 @@ class FakeEstimator(NoNutritionEstimator):
     def is_available(self) -> bool:
         return True
 
-    def estimate(self, title: str) -> NutritionEstimate:
+    def estimate(self, title: str, known: Nutrients | None = None) -> NutritionEstimate:
         if not title:
             raise NutritionEstimateError("Give the food a name first.")
         return NutritionEstimate(calories=89, carbs=22.8, fat=0.3, protein=1.1)
@@ -128,6 +131,10 @@ class EstimatorSelectionTest(TestCase):
     def test_openai(self):
         self.assertIsInstance(get_nutrition_estimator(), OpenAINutritionEstimator)
 
+    @override_settings(NUTRITION_ESTIMATOR="anthropic", ANTHROPIC_API_KEY="sk-ant-test")
+    def test_anthropic(self):
+        self.assertIsInstance(get_nutrition_estimator(), AnthropicNutritionEstimator)
+
     @override_settings(NUTRITION_ESTIMATOR="unknown")
     def test_unknown(self):
         self.assertIsInstance(get_nutrition_estimator(), NoNutritionEstimator)
@@ -190,6 +197,186 @@ class OpenAINutritionEstimatorTest(TestCase):
     def test_empty_title(self):
         with self.assertRaises(NutritionEstimateError):
             OpenAINutritionEstimator().estimate("  ")
+
+
+def anthropic_response(prepared: requests.PreparedRequest, content: dict, stop_reason: str = "end_turn"):
+    response = requests.Response()
+    response.status_code = 200
+    response.headers["Content-Type"] = "application/json"
+    response._content = json.dumps({
+        "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "stop_reason": stop_reason,
+        "content": [{"type": "thinking", "thinking": "", "signature": "x"},
+                    {"type": "text", "text": json.dumps(content)}],
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }).encode()
+    response.url = prepared.url
+    response.request = prepared
+    return response
+
+
+@override_settings(ANTHROPIC_API_KEY="sk-ant-test")
+class AnthropicNutritionEstimatorTest(TestCase):
+
+    def setUp(self):
+        super().setUp()
+        from datagrowth.resources.storage.file_system import FileSystemStorage
+        self.requests = []
+        # No response cache during tests: every estimate makes the (faked) request
+        for patcher in [mock.patch.object(FileSystemStorage, "load", return_value=None),
+                        mock.patch.object(FileSystemStorage, "save")]:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def estimate(self, content, stop_reason="end_turn", **kwargs):
+        def send(session, prepared, **send_kwargs):
+            self.requests.append(prepared)
+            return anthropic_response(prepared, content, stop_reason)
+        with mock.patch.object(requests.Session, "send", send):
+            return AnthropicNutritionEstimator().estimate(**kwargs)
+
+    def test_estimate(self):
+        content = {"calories": 52, "carbs": 13.8, "fat": 0.2, "protein": 0.3}
+        known = Nutrients(calories=0.52, carbs=None, fat=0.0, protein=None).scale(100)
+        estimate = self.estimate(content, title="Apple  ", known=known)
+        self.assertEqual(estimate, NutritionEstimate(**content))
+        self.assertEqual(len(self.requests), 1)
+        request = self.requests[0]
+        self.assertEqual(request.url, "https://api.anthropic.com/v1/messages")
+        self.assertEqual(request.headers["x-api-key"], "sk-ant-test")
+        body = json.loads(request.body)
+        self.assertEqual(body["model"], "claude-haiku-5-5")
+        self.assertEqual(body["max_tokens"], 4096)
+        self.assertEqual(body["output_config"]["effort"], "low")
+        schema = body["output_config"]["format"]["schema"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertNotIn("minimum", json.dumps(schema))  # Anthropic refuses numeric bounds
+        prompt = body["messages"][0]["content"]
+        self.assertIn("per 100 gram", prompt)
+        self.assertIn("- Calories: 52 kcal\n- Fat: 0 g\n", prompt)
+        self.assertTrue(prompt.endswith("Food: Apple"))
+
+    def test_key_stays_out_of_storage(self):
+        from datagrowth.resources.storage.file_system import FileSystemStorage
+
+        self.estimate({"calories": 52, "carbs": 13.8, "fat": 0.2, "protein": 0.3}, title="Apple")
+        self.assertEqual(self.requests[0].headers["x-api-key"], "sk-ant-test")
+        stored = FileSystemStorage.save.call_args.args[0]
+        self.assertNotIn("sk-ant-test", stored.model_dump_json())
+
+    def test_without_known_values(self):
+        self.estimate({"calories": 52, "carbs": 13.8, "fat": 0.2, "protein": 0.3}, title="Apple")
+        self.assertNotIn("already known", json.loads(self.requests[0].body)["messages"][0]["content"])
+
+    def test_refusal(self):
+        with self.assertRaises(NutritionEstimateError):
+            self.estimate({}, stop_reason="refusal", title="Apple")
+
+    def test_impossible_values(self):
+        with self.assertRaises(NutritionEstimateError):
+            self.estimate({"calories": -5, "carbs": 13.8, "fat": 0.2, "protein": 0.3}, title="Apple")
+
+
+class FailingEstimator(FakeEstimator):
+
+    def estimate(self, title: str, known: Nutrients | None = None) -> NutritionEstimate:
+        raise NutritionEstimateError("No answer")
+
+
+class AutofillTest(TestCase):
+
+    def test_fills_only_missing_values(self):
+        user = get_user_model().objects.create_user("checker")
+        # Verified with a missing value: possible through the admin
+        banana = FoodItem.objects.create(title="Banana", calories=0.9, verified_at="2026-11-01T00:00Z",
+                                         verified_by=user)
+        complete = FoodItem.objects.create(title="Apple", calories=0.52, carbs=0.138, fat=0.002, protein=0.003)
+        report = autofill.fill_missing_nutrition(estimator=FakeEstimator())
+        self.assertEqual(report.filled, ["Banana"])
+        banana.refresh_from_db()
+        self.assertAlmostEqual(banana.calories, 0.9)  # the value a person entered stays
+        self.assertAlmostEqual(banana.carbs, 0.228)
+        self.assertAlmostEqual(banana.fat, 0.003)
+        self.assertAlmostEqual(banana.protein, 0.011)
+        self.assertFalse(banana.is_verified)
+        self.assertIsNone(banana.verified_by)
+        self.assertIsNotNone(banana.estimation_attempted_at)
+        complete.refresh_from_db()
+        self.assertIsNone(complete.estimation_attempted_at)
+
+    def test_only_zeros_count_as_missing(self):
+        placeholder = FoodItem.objects.create(title="Onion", calories=0, carbs=0, fat=0, protein=None)
+        water = FoodItem.objects.create(title="Water", calories=0, carbs=0, fat=0, protein=0,
+                                        verified_at="2026-11-01T00:00Z")
+        oil = FoodItem.objects.create(title="Olive oil", calories=8.84, carbs=0, fat=None, protein=0)
+        estimator = FakeEstimator()
+        with mock.patch.object(estimator, "estimate", wraps=estimator.estimate) as estimate:
+            report = autofill.fill_missing_nutrition(estimator=estimator)
+        self.assertEqual(sorted(report.filled), ["Olive oil", "Onion"])
+        known = {call.args[0]: call.kwargs["known"] for call in estimate.call_args_list}
+        self.assertTrue(known["Onion"].is_empty)  # zeros that get replaced are not passed on as known
+        self.assertEqual(known["Olive oil"], Nutrients(calories=884, carbs=0, fat=None, protein=0))
+        placeholder.refresh_from_db()
+        self.assertAlmostEqual(placeholder.calories, 0.89)
+        self.assertAlmostEqual(placeholder.protein, 0.011)
+        oil.refresh_from_db()
+        self.assertEqual((oil.carbs, oil.protein), (0, 0))  # zeros of a food that has values are real
+        self.assertAlmostEqual(oil.fat, 0.003)
+        water.refresh_from_db()
+        self.assertIsNone(water.estimation_attempted_at)  # verified zeros stay
+
+    def test_editing_values_allows_a_new_attempt(self):
+        food_item = FoodItem.objects.create(title="Onion", estimation_attempted_at="2026-11-30T10:00Z")
+        form = FoodItemForm(food_form_data("Onion", calories=None, carbs=None, fat=None, protein=None),
+                            instance=food_item)
+        form.save()
+        food_item.refresh_from_db()
+        self.assertIsNotNone(food_item.estimation_attempted_at)  # nothing changed
+        form = FoodItemForm(food_form_data("Onion", calories=40, carbs=None, fat=None, protein=None),
+                            instance=food_item)
+        form.save()
+        food_item.refresh_from_db()
+        self.assertIsNone(food_item.estimation_attempted_at)
+
+    def test_failures_wait_before_retrying(self):
+        food_item = FoodItem.objects.create(title="Mystery")
+        report = autofill.fill_missing_nutrition(estimator=FailingEstimator())
+        self.assertEqual(report.failed, ["Mystery"])
+        # Asked about just now, so the next run leaves it alone
+        self.assertEqual(str(autofill.fill_missing_nutrition(estimator=FakeEstimator())), "filled 0, failed 0")
+        FoodItem.objects.filter(pk=food_item.pk).update(estimation_attempted_at="2026-01-01T00:00Z")
+        self.assertEqual(autofill.fill_missing_nutrition(estimator=FakeEstimator()).filled, ["Mystery"])
+
+    def test_limit_and_order(self):
+        for title in ["One", "Two", "Three"]:
+            FoodItem.objects.create(title=title)
+        self.assertEqual(autofill.fill_missing_nutrition(limit=2, estimator=FakeEstimator()).filled, ["One", "Two"])
+        self.assertEqual(autofill.fill_missing_nutrition(limit=2, estimator=FakeEstimator()).filled, ["Three"])
+
+    def test_claimed_food_is_skipped(self):
+        food_item = FoodItem.objects.create(title="Pear")
+        self.assertTrue(autofill.claim(food_item))
+        self.assertFalse(autofill.claim(food_item))  # another run already asked about it
+
+    def test_deleted_while_estimating(self):
+        food_item = FoodItem.objects.create(title="Pear")
+        FoodItem.objects.filter(pk=food_item.pk).delete()
+        self.assertEqual(autofill.fill_food_item(food_item, FakeEstimator()), [])
+
+    @override_settings(ANTHROPIC_API_KEY=None)
+    def test_task_without_key(self):
+        FoodItem.objects.create(title="Pear")
+        self.assertEqual(fill_missing_nutrition(), "filled 0, failed 0")
+        self.assertIsNone(FoodItem.objects.get().estimation_attempted_at)
+
+    @override_settings(ANTHROPIC_API_KEY="sk-ant-test")
+    def test_task(self):
+        FoodItem.objects.create(title="Pear")
+        with mock.patch.object(AnthropicNutritionEstimator, "estimate",
+                               return_value=NutritionEstimate(calories=57, carbs=15.2, fat=0.1, protein=0.4)) as estimate:
+            self.assertEqual(fill_missing_nutrition(), "filled 1, failed 0")
+        estimate.assert_called_once()
+        self.assertEqual(estimate.call_args.args, ("Pear",))
+        self.assertAlmostEqual(FoodItem.objects.get().calories, 0.57)
 
 
 @override_settings(NUTRITION_ESTIMATOR="none")

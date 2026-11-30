@@ -85,6 +85,9 @@ class FoodItemForm(forms.ModelForm):
         elif changed_values:
             # Values that were checked are no longer checked once they change
             food_item.unverify()
+        if changed_values:
+            # A person changed the values, so whatever the background fill found before no longer applies
+            food_item.estimation_attempted_at = None
         if commit:
             food_item.save()
         return food_item

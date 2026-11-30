@@ -38,10 +38,10 @@ class NutritionEstimator(ABC):
         return True
 
     @abstractmethod
-    def estimate(self, title: str) -> NutritionEstimate:
+    def estimate(self, title: str, known: Nutrients | None = None) -> NutritionEstimate:
         """
-        Returns the estimated values per 100 gram for the food with the given title,
-        or raises NutritionEstimateError.
+        Returns the estimated values per 100 gram for the food with the given title, or raises
+        NutritionEstimateError. Known values (per 100 gram) may guide the estimate, estimators are free to ignore them.
         """
 
 
@@ -56,5 +56,5 @@ class NoNutritionEstimator(NutritionEstimator):
     def is_available(self) -> bool:
         return False
 
-    def estimate(self, title: str) -> NutritionEstimate:
+    def estimate(self, title: str, known: Nutrients | None = None) -> NutritionEstimate:
         raise NutritionEstimateError("No nutrition estimator is configured.")

@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -169,7 +170,9 @@ class DiaryViewsTest(DiaryFixtures):
         response = self.client.get("/diary/calendar/?mode=copy&day=2026-11-28&section=lunch&to_section=dinner",
                                    headers=HTMX)
         self.assertContains(response, 'value="dinner" class="peer sr-only"\n                           checked')
-        response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-12-01"}, headers=HTMX)
+        # The toast labels days relative to today, so pin today
+        with mock.patch("common.dates.today", return_value=DAY):
+            response = self.client.post("/diary/2026-11-28/lunch/copy/", {"to": "2026-12-01"}, headers=HTMX)
         self.assertEqual(response.status_code, 204)
         self.assertEqual(json.loads(response["HX-Trigger"])["toast"], "Copied 1 item to lunch Tue 1st Dec")
         self.assertEqual(FoodLog.objects.filter(day=date(2026, 12, 1), section="lunch").count(), 1)

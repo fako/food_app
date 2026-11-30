@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -155,7 +156,15 @@ PUBLIC_BASE_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 # Nutrition estimation fills in data gaps for food items. Estimators are strategies, see foods.nutrition.
 # Without an API key the app works fine, it just won't offer to estimate.
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or None
-NUTRITION_ESTIMATOR = os.environ.get("NUTRITION_ESTIMATOR") or ("openai" if OPENAI_API_KEY else "none")
+# Datagrowth's own variable name for the Anthropic key, read here so the code can pass it on explicitly
+ANTHROPIC_API_KEY = os.environ.get("DATAGROWTH_ANTHROPIC_API_KEY") or None
+NUTRITION_ESTIMATOR = os.environ.get("NUTRITION_ESTIMATOR") or (
+    "openai" if OPENAI_API_KEY else "anthropic" if ANTHROPIC_API_KEY else "none"
+)
+# The background job that lets Claude Haiku fill in missing values (foods.autofill): how many foods per run,
+# and how long a food it could not answer for waits before it is asked about again
+NUTRITION_FILL_BATCH_SIZE = 25
+NUTRITION_FILL_RETRY_AFTER = timedelta(days=1)
 
 # Datagrowth performs the LLM calls and caches their responses on disk, so the same question is asked only once.
 DATAGROWTH_OPENAI_API_KEY = OPENAI_API_KEY
@@ -166,3 +175,15 @@ DATAGROWTH_STORAGE_DIRECTORIES = {
     "templates": str(BASE_DIR / "foods" / "prompts"),
     "project": None,
 }
+
+
+# Celery runs background jobs (web/celery.py). Its worker starts beat itself, which queues the periodic jobs below.
+CELERY_BEAT_SCHEDULE = {
+    "fill-missing-nutrition": {
+        "task": "foods.tasks.fill_missing_nutrition",
+        "schedule": 5 * 60,
+        # A run that waited in the queue until the next one is due is dropped, so runs don't pile up
+        "options": {"expires": 5 * 60},
+    },
+}
+CELERY_BEAT_SCHEDULE_FILENAME = str(BASE_DIR / "data" / "celerybeat-schedule")

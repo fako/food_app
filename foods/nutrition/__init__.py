@@ -2,12 +2,14 @@ from django.conf import settings
 
 from foods.nutrition.base import (NoNutritionEstimator, NutritionEstimate, NutritionEstimateError,
                                   NutritionEstimator)
+from foods.nutrition.anthropic import AnthropicNutritionEstimator
 from foods.nutrition.openai import OpenAINutritionEstimator
 
 
 ESTIMATORS: dict[str, type[NutritionEstimator]] = {
     NoNutritionEstimator.name: NoNutritionEstimator,
     OpenAINutritionEstimator.name: OpenAINutritionEstimator,
+    AnthropicNutritionEstimator.name: AnthropicNutritionEstimator,
 }
 
 
@@ -24,6 +26,7 @@ def get_nutrition_estimator() -> NutritionEstimator:
 
 
 __all__ = [
+    "AnthropicNutritionEstimator",
     "ESTIMATORS",
     "NoNutritionEstimator",
     "NutritionEstimate",
