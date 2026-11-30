@@ -99,6 +99,13 @@ class FoodItem(models.Model):
     def is_verified(self) -> bool:
         return self.verified_at is not None
 
+    @property
+    def is_estimated(self) -> bool:
+        """
+        Has values that nobody verified yet. Only zeros counts as no values, like the background fill sees it.
+        """
+        return not self.is_verified and any(value for value in (self.calories, self.carbs, self.fat, self.protein))
+
     def verify(self, user=None) -> None:
         self.verified_at = timezone.now()
         self.verified_by = user

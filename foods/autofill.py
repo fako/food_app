@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from foods.models import FoodItem
 from foods.nutrients import Nutrients
-from foods.nutrition import AnthropicNutritionEstimator, NutritionEstimateError, NutritionEstimator
+from foods.nutrition import NutritionEstimateError, NutritionEstimator, get_nutrition_estimator
 
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ def fill_missing_nutrition(limit: int | None = None, estimator: NutritionEstimat
     """
     Fills in missing values for at most limit foods (NUTRITION_FILL_BATCH_SIZE by default).
     """
-    estimator = estimator or AnthropicNutritionEstimator()
+    estimator = estimator or get_nutrition_estimator()
     report = FillReport()
     if not estimator.is_available():
         logger.info("Skipping nutrition fill: the %s estimator is not configured", estimator.label)

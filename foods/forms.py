@@ -1,7 +1,6 @@
 from django import forms
 
 from foods.models import FoodItem
-from foods.nutrition import NutritionEstimate
 
 
 NUTRIENT_FIELDS = (
@@ -58,15 +57,6 @@ class FoodItemForm(forms.ModelForm):
                 if cleaned_data.get(field_name) is None and field_name not in self.errors:
                     self.add_error(field_name, "Needed to verify")
         return cleaned_data
-
-    def apply_estimate(self, estimate: NutritionEstimate) -> "FoodItemForm":
-        """
-        A copy of this (bound) form with the estimated values filled in, for the user to check before saving.
-        """
-        data = self.data.copy()
-        for name, _, _ in NUTRIENT_FIELDS:
-            data[self.add_prefix(f"{name}_per_100g")] = str(round(getattr(estimate, name), 1))
-        return self.__class__(data, instance=self.instance, prefix=self.prefix)
 
     def save(self, commit: bool = True, user=None) -> FoodItem:
         food_item = super().save(commit=False)

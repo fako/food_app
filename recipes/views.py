@@ -8,7 +8,6 @@ from common.http import htmx_redirect, stay_in_history, trigger
 from diary.forms import GramsForm
 from foods.forms import food_item_form
 from foods.models import FoodItem
-from foods.nutrition import get_nutrition_estimator
 from recipes.forms import RecipeForm
 from recipes.models import Recipe, RecipeIngredient
 
@@ -73,7 +72,6 @@ def ingredient_search(request: HtmxHttpRequest, slug: str) -> HttpResponse:
         "recipe": recipe,
         "query": query,
         "food_items": FoodItem.objects.search(query)[:SEARCH_LIMIT] if query else [],
-        "estimator": get_nutrition_estimator(),
     }
     if request.htmx and request.htmx.target == "recipe-food-results":
         return render(request, "recipes/ingredient_results.htmx", context)
@@ -93,7 +91,7 @@ def add_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
 @login_required
 def new_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
     """
-    Creates a food that could not be found and adds it to the recipe. Offers to estimate its nutrition.
+    Creates a food that could not be found and adds it to the recipe.
     """
     recipe = get_object_or_404(Recipe, slug=slug)
     title = request.GET.get("title", "").strip()
@@ -102,12 +100,9 @@ def new_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
         food_item = form.save(user=request.user)
         RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item)
         return render_ingredients(request, recipe, closeSheet=True, toast=f"Added {food_item.title}")
-    estimator = get_nutrition_estimator()
     response = render(request, "recipes/new_ingredient.htmx", {
         "recipe": recipe,
         "form": form,
-        "estimator": estimator,
-        "auto_estimate": request.method == "GET" and bool(title) and estimator.is_available(),
     })
     if request.method == "POST":
         response = reswap(retarget(response, "#sheet-body"), "innerHTML")

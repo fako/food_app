@@ -13,7 +13,6 @@ from diary.forms import GramsForm, NutritionGoalForm
 from diary.models import FoodLog, MealRecipe, NutritionGoal, Section
 from foods.forms import food_item_form
 from foods.models import FoodItem
-from foods.nutrition import get_nutrition_estimator
 from recipes.models import Recipe
 
 
@@ -131,7 +130,6 @@ def food_search(request: HtmxHttpRequest, day: date, section: Section) -> HttpRe
         "section": section,
         "query": query,
         "food_items": food_items,
-        "estimator": get_nutrition_estimator(),
     }
     if request.htmx and request.htmx.target == "diary-food-results":
         return render(request, "diary/food_results.htmx", context)
@@ -149,7 +147,7 @@ def add_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpRespo
 @login_required
 def new_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpResponse:
     """
-    Creates a food that could not be found and logs it right away. Offers to estimate its nutrition.
+    Creates a food that could not be found and logs it right away.
     """
     title = request.GET.get("title", "").strip()
     form = food_item_form(request, initial={"title": title})
@@ -157,13 +155,10 @@ def new_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpRespo
         food_item = form.save(user=request.user)
         services.add_food(request.user, day, section, food_item)
         return render_section(request, day, section, closeSheet=True, toast=f"Added {food_item.title}")
-    estimator = get_nutrition_estimator()
     response = render(request, "diary/new_food.htmx", {
         "day": day,
         "section": section,
         "form": form,
-        "estimator": estimator,
-        "auto_estimate": request.method == "GET" and bool(title) and estimator.is_available(),
     })
     if request.method == "POST":
         # Invalid: show the form again instead of replacing the section

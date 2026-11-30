@@ -159,7 +159,7 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or None
 # Datagrowth's own variable name for the Anthropic key, read here so the code can pass it on explicitly
 ANTHROPIC_API_KEY = os.environ.get("DATAGROWTH_ANTHROPIC_API_KEY") or None
 NUTRITION_ESTIMATOR = os.environ.get("NUTRITION_ESTIMATOR") or (
-    "openai" if OPENAI_API_KEY else "anthropic" if ANTHROPIC_API_KEY else "none"
+    "anthropic" if ANTHROPIC_API_KEY else "openai" if OPENAI_API_KEY else "none"
 )
 # The background job that lets Claude Haiku fill in missing values (foods.autofill): how many foods per run,
 # and how long a food it could not answer for waits before it is asked about again

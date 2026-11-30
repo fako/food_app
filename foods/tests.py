@@ -362,13 +362,13 @@ class AutofillTest(TestCase):
         FoodItem.objects.filter(pk=food_item.pk).delete()
         self.assertEqual(autofill.fill_food_item(food_item, FakeEstimator()), [])
 
-    @override_settings(ANTHROPIC_API_KEY=None)
+    @override_settings(NUTRITION_ESTIMATOR="anthropic", ANTHROPIC_API_KEY=None)
     def test_task_without_key(self):
         FoodItem.objects.create(title="Pear")
         self.assertEqual(fill_missing_nutrition(), "filled 0, failed 0")
         self.assertIsNone(FoodItem.objects.get().estimation_attempted_at)
 
-    @override_settings(ANTHROPIC_API_KEY="sk-ant-test")
+    @override_settings(NUTRITION_ESTIMATOR="anthropic", ANTHROPIC_API_KEY="sk-ant-test")
     def test_task(self):
         FoodItem.objects.create(title="Pear")
         with mock.patch.object(AnthropicNutritionEstimator, "estimate",
@@ -431,6 +431,25 @@ class FoodViewsTest(TestCase):
         response = self.client.post("/foods/bare/", food_form_data(title="Bare", fat=None, action="verify"))
         self.assertContains(response, "Needed to verify")
 
+    def test_estimated_label(self):
+        FoodItem.objects.create(title="Pear", calories=0.57, carbs=0.152, fat=0.001, protein=0.004)
+        self.assertNotContains(self.client.get("/foods/new/"), "Estimated")
+        self.assertContains(self.client.get("/foods/pear/"), "Estimated")
+        response = self.client.post("/foods/pear/", food_form_data(title="Pear", calories=57, carbs=15.2, fat=0.1,
+                                                                   protein=0.4, action="verify"))
+        self.assertNotContains(response, "Estimated")
+        self.assertNotContains(self.client.get("/foods/pear/"), "Estimated")
+        # Emptied, or only zeros: nothing is estimated (yet)
+        response = self.client.post("/foods/pear/", food_form_data(title="Pear", calories=None, carbs=None, fat=None,
+                                                                   protein=None))
+        self.assertNotContains(response, "Estimated")
+        response = self.client.post("/foods/pear/", food_form_data(title="Pear", calories=0, carbs=0, fat=0,
+                                                                   protein=0))
+        self.assertNotContains(response, "Estimated")
+        response = self.client.post("/foods/pear/", food_form_data(title="Pear", calories=57, carbs=None, fat=None,
+                                                                   protein=None))
+        self.assertContains(response, "Estimated")
+
     def test_listing_leaves_out_missing_macros(self):
         FoodItem.objects.create(title="Half known", calories=1.2, carbs=0.3)
         results = self.client.get("/foods/?q=half", headers={"HX-Request": "true", "HX-Target": "food-results"})
@@ -438,15 +457,6 @@ class FoodViewsTest(TestCase):
         self.assertIn("120 kcal</span> · C 30", content)
         self.assertNotIn("· F", content)
         self.assertNotIn("· P", content)
-
-    def test_estimate_view(self):
-        with mock.patch("foods.views.get_nutrition_estimator", return_value=FakeEstimator()):
-            response = self.client.post("/foods/estimate/", {"title": "Banana"})
-            self.assertContains(response, 'value="89.0"')
-            self.assertContains(response, "Estimated by Fake")
-            response = self.client.post("/foods/estimate/", {"title": ""})
-            self.assertContains(response, "Give the food a name first.")
-            self.assertNotContains(response, "This field is required")
 
     def test_delete(self):
         item = FoodItem.objects.create(title="Apple")
