@@ -5,6 +5,7 @@ A CeleryRuntime runs this with `celery --app web worker`, which imports
 web/__init__.py and picks up the app exported there.
 """
 import os
+from pathlib import Path
 
 from celery import Celery, bootsteps
 from celery.worker.components import Beat
@@ -40,6 +41,11 @@ class EmbeddedBeat(Beat):
     def __init__(self, worker, beat=False, **kwargs):
         bootsteps.StartStopStep.__init__(self, worker, beat=beat, **kwargs)
         self.enabled = not beat
+
+    def create(self, worker):
+        # Beat keeps its schedule in a file under data/, which a fresh checkout doesn't have (it's not in git)
+        Path(worker.schedule_filename).parent.mkdir(parents=True, exist_ok=True)
+        return super().create(worker)
 
 
 app.steps["worker"].add(EmbeddedBeat)
