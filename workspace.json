@@ -1,12 +1,15 @@
 {
     "name": "Food App",
     "module": "foopp",
-    "repository": null,
+    "repository": "git@github.com:fako/food_app.git",
     "branch": null,
     "runtimes": {
-        "web": {"type": "django", "module": "web", "primary": true}
+        "web": {"type": "django", "module": "web", "primary": true},
+        "worker": {"type": "celery", "module": "web", "primary": false}
     },
-    "environment": ["OPENAI_API_KEY"],
+    "environment": [
+        "DATAGROWTH_ANTHROPIC_API_KEY"
+    ],
     "command_sets": {
         "assets": [
             "npm ci --no-audit --no-fund",
@@ -21,8 +24,8 @@
         ]
     },
     "file_storages": [],
-    "pre_install": ["assets", "migration"],
-    "post_install": "superuser",
+    "pre_install": null,
+    "post_install": ["migration", "superuser", "assets"],
     "pre_deploy": "assets",
     "post_deploy": null,
     "pre_data": null,
