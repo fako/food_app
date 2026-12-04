@@ -1,6 +1,4 @@
-from django.conf import settings
 from django.contrib import admin
-from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import include, path, register_converter
 
 from common import views as common_views
@@ -22,7 +20,3 @@ urlpatterns = [
     path("recipes/", include("recipes.urls")),
     path("admin/", admin.site.urls),
 ]
-
-if settings.DEBUG:
-    # The web runtime is uvicorn, which does not serve static files itself. On a hub (DEBUG) Django serves them.
-    urlpatterns += staticfiles_urlpatterns()

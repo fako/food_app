@@ -1,12 +1,13 @@
 /*
- * Tailwind entry point. Build with `invoke web.build-tailwind`, which writes app.css next to this file.
+ * Tailwind entry point. Build with `invoke web.build-tailwind`, which writes common/static/css/app.css.
+ * It lives outside static/ so it is never published: collectstatic would also fail on its @import.
  * Only the sources listed below are scanned for class names.
  */
 @import "tailwindcss" source(none);
 
-@source "../../../{common,foods,recipes,diary,weights}/htmx/**/*.htmx";
-@source "../../../{common,foods,recipes,diary,weights}/**/*.py";
-@source "../js/**/*.js";
+@source "../../{common,foods,recipes,diary,weights}/htmx/**/*.htmx";
+@source "../../{common,foods,recipes,diary,weights}/**/*.py";
+@source "../static/js/**/*.js";
 
 @theme {
     --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

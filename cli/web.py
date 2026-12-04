@@ -7,7 +7,7 @@ from invoke import Context, Exit, task
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TAILWIND_INPUT = Path("common", "static", "css", "input.css")
+TAILWIND_INPUT = Path("common", "tailwind", "input.css")
 TAILWIND_OUTPUT = Path("common", "static", "css", "app.css")
 
 
