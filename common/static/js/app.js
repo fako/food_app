@@ -28,6 +28,29 @@
         }
     } catch (error) { /* no time zone support, the server falls back to UTC */ }
 
+    // On-screen keyboard. Chrome resizes the page for it (see the viewport meta tag), but Safari lays the keyboard
+    // over the page and only shrinks the visual viewport. Expose the visible height and the space below it, so the
+    // bottom sheet can stay above the keyboard (see dialog.sheet in input.css).
+    (function trackKeyboard() {
+        const viewport = window.visualViewport;
+        if (!viewport) { return; }
+        const root = document.documentElement;
+        function update() {
+            if (Math.abs(viewport.scale - 1) > 0.01) {
+                // Pinch zoomed: the visual viewport is smaller because of the zoom, not because of a keyboard
+                root.style.removeProperty("--keyboard-inset");
+                root.style.removeProperty("--viewport-height");
+                return;
+            }
+            const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+            root.style.setProperty("--keyboard-inset", Math.round(inset) + "px");
+            root.style.setProperty("--viewport-height", Math.round(viewport.height) + "px");
+        }
+        viewport.addEventListener("resize", update);
+        viewport.addEventListener("scroll", update);
+        update();
+    })();
+
     const sheet = () => document.getElementById("sheet");
     const sheetBody = () => document.getElementById("sheet-body");
 

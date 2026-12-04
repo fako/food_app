@@ -139,7 +139,7 @@
           class="flex items-center gap-1">
         <input type="number" name="grams" value="{{ grams|round|int }}" min="1" max="10000" step="1"
                inputmode="numeric" autofocus onfocus="this.select()" aria-label="Grams"
-               class="w-20 rounded-lg border-0 px-2 py-1.5 text-right text-sm font-semibold ring-2 ring-brand-500
+               class="w-20 rounded-lg border-0 px-2 py-1.5 text-right text-base font-semibold ring-2 ring-brand-500
                       focus:outline-none">
         <span class="text-sm text-gray-500">g</span>
     </form>

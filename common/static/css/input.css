@@ -100,14 +100,30 @@
         @apply text-white hover:bg-white/15 active:bg-white/25;
     }
 
-    /* Bottom sheets ("dropovers") and the side menu are native <dialog> elements */
+    /*
+     * Bottom sheets ("dropovers") and the side menu are native <dialog> elements.
+     * Where the on-screen keyboard lays over the page (Safari), app.js sets --viewport-height to the visible height
+     * and --keyboard-inset to the space the keyboard takes, so the sheet stays above the keyboard.
+     */
     dialog.sheet {
         @apply m-0 mt-auto w-full max-w-full rounded-t-3xl bg-white p-0 shadow-2xl sm:mx-auto sm:max-w-lg;
-        max-height: 88dvh;
+        max-height: calc(var(--viewport-height, 100dvh) * 0.88);
+        margin-bottom: var(--keyboard-inset, 0px);
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     dialog.sheet[open] {
+        @apply flex flex-col;
         animation: sheet-up 180ms ease-out;
+    }
+    /* Sheets with a search keep their full height, so the search field does not move while results change */
+    dialog.sheet:has(input[type=search]) {
+        height: calc(var(--viewport-height, 100dvh) * 0.88);
+    }
+    /* The page behind an open sheet or menu does not scroll along on touch screens */
+    @media (pointer: coarse) {
+        html:has(dialog[open]) {
+            overflow: hidden;
+        }
     }
     dialog.drawer {
         @apply m-0 h-dvh max-h-dvh w-72 max-w-[85vw] bg-white p-0 shadow-2xl;

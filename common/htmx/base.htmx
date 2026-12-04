@@ -3,7 +3,8 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    {# resizes-content: Chrome shrinks the page above the on-screen keyboard instead of laying the keyboard over it #}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#047857">
     {# No history snapshots: going back loads the page fresh, so it never shows numbers from before an edit #}
     <meta name="htmx-config" content='{"historyCacheSize": 0}'>
@@ -19,10 +20,10 @@
 
     {# Bottom sheet ("dropover"). Buttons load content into #sheet-body, which opens it. #}
     <dialog id="sheet" class="sheet" aria-label="Details">
-        <div class="flex justify-center pt-2.5 pb-1" data-close-dialog>
+        <div class="flex shrink-0 justify-center pt-2.5 pb-1" data-close-dialog>
             <span class="h-1.5 w-10 rounded-full bg-gray-300"></span>
         </div>
-        <div id="sheet-body" class="overflow-y-auto px-4 pb-6" style="max-height: calc(88dvh - 1.5rem)"></div>
+        <div id="sheet-body" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6"></div>
     </dialog>
 
     <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex flex-col items-center gap-2 px-4"
