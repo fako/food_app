@@ -1,6 +1,7 @@
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.forms import AuthenticationForm
-from django.http import HttpResponse, HttpResponseRedirect
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -9,6 +10,38 @@ from common.htmx import HtmxHttpRequest, render_htmx
 
 def home(request: HtmxHttpRequest) -> HttpResponse:
     return HttpResponseRedirect("/diary/")
+
+
+def manifest(request: HttpRequest) -> JsonResponse:
+    """
+    The web app manifest: what Chrome (and Safari) use when the app is installed or added to a home screen.
+    Browsers fetch it without cookies, so it does not require a login.
+    """
+    # PNG only: Android draws home screen icons from bitmaps and may choose an SVG as the largest and then fail
+    def icon(path: str, size: str, purpose: str = "any") -> dict[str, str]:
+        return {"src": staticfiles_storage.url(path), "sizes": size, "type": "image/png", "purpose": purpose}
+
+    return JsonResponse({
+        "id": "/",
+        "name": "Food App",
+        "short_name": "Food App",
+        "start_url": "/diary/",
+        "scope": "/",
+        "display": "standalone",
+        "theme_color": "#047857",
+        "background_color": "#f5fefa",
+        "icons": [
+            icon("icons/icon-192.png", "192x192"),
+            icon("icons/icon-512.png", "512x512"),
+            icon("icons/icon-maskable-192.png", "192x192", purpose="maskable"),
+            icon("icons/icon-maskable-512.png", "512x512", purpose="maskable"),
+        ],
+    }, content_type="application/manifest+json")
+
+
+def favicon(request: HttpRequest) -> HttpResponse:
+    # Browsers and other clients ask for /favicon.ico on their own, without looking at the page
+    return HttpResponseRedirect(staticfiles_storage.url("icons/favicon.ico"))
 
 
 def login(request: HtmxHttpRequest) -> HttpResponse:

@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, TestCase
 
 from common.dates import month_grid, ordinal, shift_month, short_day_label
@@ -43,6 +44,24 @@ class DateHelpersTest(SimpleTestCase):
         self.assertEqual(number(12.25, 1), "12.2")
         self.assertEqual(number(-0.2), "0")
         self.assertEqual(number(None), "")
+
+
+class AppIconTest(SimpleTestCase):
+
+    def test_manifest_is_public_and_points_to_icons(self):
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/manifest+json")
+        manifest = response.json()
+        self.assertEqual(manifest["start_url"], "/diary/")
+        purposes = {icon["purpose"] for icon in manifest["icons"]}
+        self.assertEqual(purposes, {"any", "maskable"})
+        for icon in manifest["icons"]:
+            self.assertTrue(finders.find(icon["src"].removeprefix("/static/")), icon["src"])
+
+    def test_favicon_redirects_to_static_file(self):
+        response = self.client.get("/favicon.ico")
+        self.assertRedirects(response, "/static/icons/favicon.ico", fetch_redirect_response=False)
 
 
 class SlugTest(TestCase):

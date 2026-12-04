@@ -6,6 +6,12 @@
     {# resizes-content: Chrome shrinks the page above the on-screen keyboard instead of laying the keyboard over it #}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#047857">
+    {# Icons are drawn by `invoke web.build-icons`. The manifest gives the name and icons for home screens. #}
+    <link rel="icon" href="{{ static('icons/favicon.ico') }}" sizes="32x32">
+    <link rel="icon" href="{{ static('icons/favicon.svg') }}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{{ static('icons/apple-touch-icon.png') }}">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="Food App">
     {# No history snapshots: going back loads the page fresh, so it never shows numbers from before an edit #}
     <meta name="htmx-config" content='{"historyCacheSize": 0}'>
     <title>{{ self.page_title() }} · Food App</title>

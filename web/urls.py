@@ -14,6 +14,8 @@ urlpatterns = [
     path("", common_views.home, name="home"),
     path("login/", common_views.login, name="login"),
     path("logout/", common_views.logout, name="logout"),
+    path("manifest.webmanifest", common_views.manifest, name="manifest"),
+    path("favicon.ico", common_views.favicon, name="favicon"),
     path("diary/", include("diary.urls")),
     path("weight/", include("weights.urls")),
     path("foods/", include("foods.urls")),
