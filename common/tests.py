@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
 from common.dates import month_grid, ordinal, shift_month, short_day_label
-from common.jinja2 import number
+from common.jinja2 import number, static
 from common.slugs import unique_slug
 from foods.models import FoodItem
 
@@ -43,6 +43,17 @@ class DateHelpersTest(SimpleTestCase):
         self.assertEqual(number(12.25, 1), "12.2")
         self.assertEqual(number(-0.2), "0")
         self.assertEqual(number(None), "")
+
+
+class StaticTest(SimpleTestCase):
+
+    def test_static_url_has_content_hash(self):
+        url = static("css/input.css")
+        self.assertRegex(url, r"^/static/css/input\.css\?v=[0-9a-f]{12}$")
+        self.assertEqual(static("css/input.css"), url)
+
+    def test_static_url_without_file(self):
+        self.assertEqual(static("css/missing.css"), "/static/css/missing.css")
 
 
 class SlugTest(TestCase):
