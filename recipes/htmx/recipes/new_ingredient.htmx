@@ -1,8 +1,9 @@
 {% from "components.htmx" import sheet_header, field, verify_button %}
-{{ sheet_header("New food", "Added to " ~ recipe.title ~ " as 100 g") }}
+{{ sheet_header("New food", "Added to " ~ recipe.title ~ " at its default quantity") }}
 <form hx-post="/recipes/{{ recipe.slug }}/ingredients/new-food/" hx-target="#recipe-ingredients" hx-swap="outerHTML"
       class="space-y-4">
     {{ field(form["title"], attrs='autocomplete="off"') }}
+    {% include "foods/quantity_field.htmx" %}
     {% include "foods/nutrient_fields.htmx" %}
     <div class="flex items-center gap-2 pt-1">
         <button type="button" class="btn px-3 text-gray-600 hover:bg-gray-100"

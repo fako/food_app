@@ -83,7 +83,8 @@ def ingredient_search(request: HtmxHttpRequest, slug: str) -> HttpResponse:
 def add_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
     recipe = get_object_or_404(Recipe, slug=slug)
     food_item = get_object_or_404(FoodItem, pk=request.POST.get("food_item"))
-    _, created = RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item)
+    _, created = RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item,
+                                                        defaults={"grams": food_item.default_quantity})
     message = f"Added {food_item.title}" if created else f"{food_item.title} is in the recipe already"
     return render_ingredients(request, recipe, closeSheet=True, toast=message)
 
@@ -98,7 +99,8 @@ def new_ingredient(request: HtmxHttpRequest, slug: str) -> HttpResponse:
     form = food_item_form(request, initial={"title": title})
     if request.method == "POST" and form.is_valid():
         food_item = form.save(user=request.user)
-        RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item)
+        RecipeIngredient.objects.get_or_create(recipe=recipe, food_item=food_item,
+                                               defaults={"grams": food_item.default_quantity})
         return render_ingredients(request, recipe, closeSheet=True, toast=f"Added {food_item.title}")
     response = render(request, "recipes/new_ingredient.htmx", {
         "recipe": recipe,

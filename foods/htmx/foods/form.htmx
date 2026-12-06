@@ -11,6 +11,7 @@
     <form method="post" action="{{ request.path }}" class="card space-y-5 p-4">
         {{ csrf_input }}
         {{ field(form["title"], attrs='autocomplete="off" ' ~ ('' if food_item else 'autofocus')) }}
+        {% include "foods/quantity_field.htmx" %}
         {% include "foods/nutrient_fields.htmx" %}
         <div class="flex items-center gap-2 pt-1">
             {% if food_item %}

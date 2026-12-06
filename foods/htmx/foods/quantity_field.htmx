@@ -1,0 +1,10 @@
+{#
+    The default quantity of a FoodItemForm: the grams filled in when the food is logged or added to a recipe.
+    It is not a nutritional value, so it plays no part in verifying.
+#}
+{% from "components.htmx" import field %}
+<div>
+    {{ field(form["default_quantity"], type="number", suffix="g",
+             attrs='step="any" min="0.1" max="10000" inputmode="decimal" placeholder="100"') }}
+    <p class="mt-1 px-1 text-xs text-gray-500">Filled in when you log this food or add it to a recipe.</p>
+</div>

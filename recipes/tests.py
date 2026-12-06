@@ -42,6 +42,11 @@ class RecipeViewsTest(TestCase):
         self.assertContains(response, "190 kcal")
         response = self.client.post(f"/recipes/ingredients/{ingredient.pk}/delete/", headers=HTMX)
         self.assertContains(response, "No ingredients yet")
+        # A food with its own default quantity is added with that
+        self.oats.default_quantity = 37.5
+        self.oats.save()
+        self.client.post("/recipes/porridge/ingredients/add/", {"food_item": self.oats.pk}, headers=HTMX)
+        self.assertEqual(RecipeIngredient.objects.get(recipe=recipe).grams, 37.5)
 
     def test_new_ingredient(self):
         Recipe.objects.create(title="Porridge")
@@ -52,7 +57,10 @@ class RecipeViewsTest(TestCase):
             "protein_per_100g": 0.3,
         }, headers=HTMX)
         self.assertContains(response, "Honey")
-        self.assertTrue(FoodItem.objects.filter(title="Honey").exists())
+        self.assertEqual(RecipeIngredient.objects.get(food_item__title="Honey").grams, 100)
+        self.client.post("/recipes/porridge/ingredients/new-food/", {"title": "Cinnamon", "default_quantity": "2.5"},
+                         headers=HTMX)
+        self.assertEqual(RecipeIngredient.objects.get(food_item__title="Cinnamon").grams, 2.5)
 
     def test_detail_and_delete(self):
         Recipe.objects.create(title="Porridge")

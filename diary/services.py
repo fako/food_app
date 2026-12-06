@@ -114,7 +114,12 @@ def recent_food_items(user, limit: int = 15) -> list[FoodItem]:
     return [food_items[food_item_id] for food_item_id in recent_ids if food_item_id in food_items]
 
 
-def add_food(user, day: date, section: Section, food_item: FoodItem, grams: int = 100) -> FoodLog:
+def add_food(user, day: date, section: Section, food_item: FoodItem, grams: int | None = None) -> FoodLog:
+    """
+    Logs a food. Without grams the log gets the food's default quantity.
+    """
+    if grams is None:
+        grams = food_item.default_grams
     return FoodLog.objects.create(user=user, day=day, section=section, food_item=food_item, grams=grams)
 
 

@@ -1,6 +1,6 @@
 from django import forms
 
-from foods.models import FoodItem
+from foods.models import DEFAULT_QUANTITY, FoodItem
 
 
 NUTRIENT_FIELDS = (
@@ -19,7 +19,9 @@ class FoodItemForm(forms.ModelForm):
     """
     Edits a food item with nutritional values per 100 gram, while the model stores them per gram.
     Values are optional. With verify=True the values are required, and saving marks the food as verified.
+    The default quantity is not a nutritional value: it is never needed to verify and changing it keeps a verification.
     """
+    default_quantity = forms.FloatField(label="Default quantity", min_value=0.1, max_value=10000, required=False)
     calories_per_100g = per_100g_field("Calories")
     carbs_per_100g = per_100g_field("Carbs")
     fat_per_100g = per_100g_field("Fat")
@@ -27,12 +29,15 @@ class FoodItemForm(forms.ModelForm):
 
     class Meta:
         model = FoodItem
-        fields = ["title"]
+        fields = ["title", "default_quantity"]
 
     def __init__(self, *args, verify: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.verify = verify
         self.fields["title"].widget.attrs.update(autocomplete="off")
+        if not self.is_bound:
+            # Shows "100" instead of "100.0"
+            self.initial["default_quantity"] = f"{self.instance.default_quantity:g}"
         if self.instance.pk and not self.is_bound:
             for name, _, _ in NUTRIENT_FIELDS:
                 value = getattr(self.instance, name)
@@ -60,6 +65,9 @@ class FoodItemForm(forms.ModelForm):
 
     def save(self, commit: bool = True, user=None) -> FoodItem:
         food_item = super().save(commit=False)
+        if food_item.default_quantity is None:
+            # An empty field means the usual quantity
+            food_item.default_quantity = DEFAULT_QUANTITY
         changed_values = False
         for name, _, _ in NUTRIENT_FIELDS:
             per_100g = self.cleaned_data[f"{name}_per_100g"]

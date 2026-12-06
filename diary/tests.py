@@ -118,6 +118,11 @@ class DiaryViewsTest(DiaryFixtures):
         self.assertTrue(json.loads(response["HX-Trigger"])["closeSheet"])
         log = FoodLog.objects.get(user=self.user)
         self.assertEqual((log.day, log.section, log.grams), (DAY, "lunch", 100))
+        # A food with its own default quantity is logged with that, rounded to whole grams
+        self.oats.default_quantity = 42.6
+        self.oats.save()
+        self.client.post("/diary/2026-11-28/lunch/add/", {"food_item": self.oats.pk}, headers=HTMX)
+        self.assertEqual(FoodLog.objects.get(user=self.user, food_item=self.oats).grams, 43)
 
     def test_new_food_flow(self):
         response = self.client.get("/diary/2026-11-28/dinner/foods/", headers=HTMX)
@@ -141,6 +146,10 @@ class DiaryViewsTest(DiaryFixtures):
         self.assertContains(response, "Lasagna")
         log = FoodLog.objects.get(user=self.user, food_item__title="Lasagna")
         self.assertTrue(log.food_item.is_verified)
+        self.assertEqual(log.grams, 100)
+        self.client.post("/diary/2026-11-28/dinner/new-food/", {"title": "Egg", "default_quantity": "55"},
+                         headers=HTMX)
+        self.assertEqual(FoodLog.objects.get(user=self.user, food_item__title="Egg").grams, 55)
 
     def test_grams_and_delete(self):
         log = services.add_food(self.user, DAY, Section.LUNCH, self.apple)

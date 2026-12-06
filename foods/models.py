@@ -7,6 +7,10 @@ from common.slugs import unique_slug
 from foods.nutrients import Nutrients
 
 
+# Grams filled in when a food is logged or added to a recipe, unless the food has its own default_quantity
+DEFAULT_QUANTITY = 100
+
+
 def capitalize_first(title: str) -> str:
     """
     Food titles always start with a capital. Only the first letter changes: "greek yoghurt" -> "Greek yoghurt".
@@ -69,6 +73,10 @@ class FoodItem(models.Model):
     carbs = models.FloatField(null=True, blank=True, help_text="gram carbohydrates per gram")
     fat = models.FloatField(null=True, blank=True, help_text="gram fat per gram")
     protein = models.FloatField(null=True, blank=True, help_text="gram protein per gram")
+    # The usual amount of this food, like 60 gram for an egg. It has nothing to do with the nutritional values,
+    # so changing it leaves a verification in place.
+    default_quantity = models.FloatField(default=DEFAULT_QUANTITY, db_default=DEFAULT_QUANTITY,
+                                         help_text="gram filled in when this food is logged or added to a recipe")
     # Verification says the values were checked. A person does that now, a verifier (like an LLM checking against
     # sources) could do it later: then verified_by stays empty.
     verified_at = models.DateTimeField(null=True, blank=True)
@@ -113,6 +121,13 @@ class FoodItem(models.Model):
     def unverify(self) -> None:
         self.verified_at = None
         self.verified_by = None
+
+    @property
+    def default_grams(self) -> int:
+        """
+        The default quantity in whole grams, as a diary log stores it.
+        """
+        return max(1, round(self.default_quantity))
 
     @property
     def per_gram(self) -> Nutrients:

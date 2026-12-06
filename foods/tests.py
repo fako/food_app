@@ -4,6 +4,7 @@ from unittest import mock
 import requests
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from diary.models import FoodLog
 from foods.forms import FoodItemForm
@@ -114,6 +115,35 @@ class FoodItemFormTest(TestCase):
         item = form.save()
         self.assertFalse(item.is_verified)
         self.assertIsNone(item.verified_by)
+
+    def test_default_quantity(self):
+        item = FoodItemForm(food_form_data()).save()
+        self.assertEqual(item.default_quantity, 100)
+        self.assertEqual(FoodItemForm().initial["default_quantity"], "100")
+        item = FoodItemForm(food_form_data(default_quantity="12.5"), instance=item).save()
+        self.assertEqual(item.default_quantity, 12.5)
+        self.assertEqual(FoodItemForm(instance=item).initial["default_quantity"], "12.5")
+        self.assertEqual(item.default_grams, 12)
+        # Left out of the form data keeps the quantity, an empty field means the usual 100
+        self.assertEqual(FoodItemForm(food_form_data(), instance=item).save().default_quantity, 12.5)
+        self.assertEqual(FoodItemForm(food_form_data(default_quantity=""), instance=item).save().default_quantity, 100)
+        for invalid in ("0", "-5", "20000", "lots"):
+            form = FoodItemForm(food_form_data(default_quantity=invalid))
+            self.assertFalse(form.is_valid())
+            self.assertIn("default_quantity", form.errors)
+
+    def test_default_quantity_and_verification(self):
+        # Verifying does not need a quantity, and changing the quantity keeps the verification
+        item = FoodItemForm(food_form_data(default_quantity=""), verify=True).save()
+        self.assertTrue(item.is_verified)
+        item = FoodItemForm(food_form_data(default_quantity=60), instance=item).save()
+        self.assertEqual(item.default_quantity, 60)
+        self.assertTrue(item.is_verified)
+        # And it does not count as a change that lets the background fill try again
+        item.estimation_attempted_at = timezone.now()
+        item.save()
+        item = FoodItemForm(food_form_data(default_quantity=30), instance=item).save()
+        self.assertIsNotNone(item.estimation_attempted_at)
 
     def test_validation(self):
         form = FoodItemForm(food_form_data(calories=-1))

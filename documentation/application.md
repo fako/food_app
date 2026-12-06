@@ -65,6 +65,7 @@ class FoodItem(models.Model):
     carbs: float  # per gram
     fat: float  # per gram
     protein: float  # per gram
+    default_quantity: float = 100  # grams filled in when logging the food or adding it to a recipe
     shop: Shop | None  # always None for now
     created_at: datetime
     updated_at: datetime
