@@ -1,14 +1,19 @@
 import json
-from datetime import date
+from datetime import date, timedelta
+from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
+
+from common.dates import today
 
 from diary import services
 from diary.models import FoodLog, MealRecipe, NutritionGoal, Section
 from foods.models import FoodItem
 from recipes.models import Recipe, RecipeIngredient
+from weights.models import WeightLog
 
 
 DAY = date(2026, 11, 28)
@@ -258,3 +263,72 @@ class DiaryViewsTest(DiaryFixtures):
         self.assertContains(response, "goal 1,800")
         self.assertContains(response, 'hx-swap-oob="true"')
         self.assertEqual(NutritionGoal.objects.get(user=self.user).protein, 120)
+
+
+class DemoDataTest(DiaryFixtures):
+
+    def demo_data(self, *args, answer=None):
+        out = StringIO()
+        with mock.patch("builtins.input", return_value=answer) as ask:
+            call_command("demo_data", "--user", "eater", *args, stdout=out)
+        return out.getvalue(), ask
+
+    def test_replaces_data_of_the_user_after_confirmation(self):
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple)
+        services.add_recipe(self.user, DAY, Section.BREAKFAST, self.porridge)
+        WeightLog.objects.create(user=self.user, day=DAY, weight=80)
+        NutritionGoal.objects.create(user=self.user, calories=1500)
+        other_log = services.add_food(self.other, DAY, Section.LUNCH,
+                                      FoodItem.objects.create(owner=self.other, title="Pear"))
+        out, ask = self.demo_data(answer="yes")
+        ask.assert_called_once()
+        self.assertIn("3 foods", out)
+        self.assertIn("Demo data ready for eater", out)
+        # Nothing old is left, the goals are back to the defaults
+        self.assertFalse(FoodItem.objects.filter(owner=self.user, title__in=["Oats", "Milk"]).exists())
+        self.assertFalse(Recipe.objects.filter(owner=self.user, title="Porridge").exists())
+        self.assertFalse(FoodLog.objects.filter(user=self.user, day=DAY).exists())
+        self.assertEqual(NutritionGoal.for_user(self.user).calories, 2000)
+        # The demo diary ends today, and today has a weight
+        current = today()
+        days = set(FoodLog.objects.filter(user=self.user).values_list("day", flat=True))
+        self.assertEqual(days, {current - timedelta(days=offset) for offset in range(4)})
+        self.assertTrue(MealRecipe.objects.filter(user=self.user, day=current, section="breakfast").exists())
+        self.assertFalse(FoodLog.objects.filter(user=self.user, day=current, section="dinner").exists())
+        self.assertEqual(WeightLog.objects.filter(user=self.user).first().day, current)
+        self.assertEqual(FoodItem.objects.filter(owner=self.user).count(), 16)
+        # Other users keep their data
+        self.assertTrue(FoodLog.objects.filter(pk=other_log.pk).exists())
+        # Running again replaces the demo data instead of adding to it
+        self.demo_data(answer="yes")
+        self.assertEqual(FoodItem.objects.filter(owner=self.user).count(), 16)
+        self.assertEqual(FoodLog.objects.filter(user=self.user, day=current).count(), 6)  # breakfast and lunch
+
+    def test_cancel_deletes_nothing(self):
+        services.add_food(self.user, DAY, Section.LUNCH, self.apple)
+        for answer in ("no", "", "y"):
+            with self.assertRaisesMessage(CommandError, "Cancelled"):
+                self.demo_data(answer=answer)
+        self.assertTrue(FoodLog.objects.filter(user=self.user, day=DAY).exists())
+        self.assertEqual(FoodItem.objects.filter(owner=self.user).count(), 3)
+
+    def test_no_question_without_data_or_with_noinput(self):
+        Recipe.objects.filter(owner=self.user).delete()
+        FoodItem.objects.filter(owner=self.user).delete()
+        _, ask = self.demo_data()
+        ask.assert_not_called()
+        _, ask = self.demo_data("--no-input")
+        ask.assert_not_called()
+        self.assertEqual(FoodItem.objects.filter(owner=self.user).count(), 16)
+
+    def test_refuses_when_other_users_use_the_data(self):
+        # From before foods had owners: someone else logged a food of this user
+        services.add_food(self.other, DAY, Section.LUNCH, self.apple)
+        with self.assertRaisesMessage(CommandError, "1 diary logs of other users with these foods"):
+            self.demo_data("--no-input")
+        self.assertTrue(FoodItem.objects.filter(pk=self.apple.pk).exists())
+        self.assertTrue(FoodLog.objects.filter(user=self.other).exists())
+
+    def test_unknown_user(self):
+        with self.assertRaisesMessage(CommandError, "No user named nobody"):
+            call_command("demo_data", "--user", "nobody")

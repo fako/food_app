@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from common.dates import today
-from diary.models import FoodLog, Section
+from diary.models import FoodLog, MealRecipe, NutritionGoal, Section
 from diary.services import add_recipe
 from foods.models import FoodItem
 from recipes.models import Recipe, RecipeIngredient
@@ -41,52 +41,114 @@ RECIPES = {
 }
 
 
+def user_data(user) -> dict[str, int]:
+    """
+    How many rows of each kind the user has, by a label to show before deleting them.
+    """
+    return {
+        "diary logs": FoodLog.objects.filter(user=user).count(),
+        "meal recipes": MealRecipe.objects.filter(user=user).count(),
+        "foods": FoodItem.objects.filter(owner=user).count(),
+        "recipes": Recipe.objects.filter(owner=user).count(),
+        "weights": WeightLog.objects.filter(user=user).count(),
+        "nutrition goals": NutritionGoal.objects.filter(user=user).count(),
+    }
+
+
+def used_by_others(user) -> dict[str, int]:
+    """
+    Rows of other users that point at foods or recipes of this user. Foods and recipes were shared before they had
+    owners, so this happens. Deleting would remove or change those rows, so the command refuses instead.
+    """
+    counts = {
+        "diary logs of other users with these foods": FoodLog.objects.filter(food_item__owner=user)
+                                                                     .exclude(user=user).count(),
+        "diary logs of other users from these recipes": FoodLog.objects.filter(recipe__owner=user)
+                                                                       .exclude(user=user).count(),
+        "meals of other users with these recipes": MealRecipe.objects.filter(recipe__owner=user)
+                                                                     .exclude(user=user).count(),
+        "recipes of other users with these foods": RecipeIngredient.objects.filter(food_item__owner=user)
+                                                                           .exclude(recipe__owner=user)
+                                                                           .values("recipe").distinct().count(),
+    }
+    return {label: count for label, count in counts.items() if count}
+
+
+def delete_user_data(user) -> None:
+    # Logs first: they protect the foods they point at
+    FoodLog.objects.filter(user=user).delete()
+    MealRecipe.objects.filter(user=user).delete()
+    Recipe.objects.filter(owner=user).delete()  # and their ingredients
+    FoodItem.objects.filter(owner=user).delete()
+    WeightLog.objects.filter(user=user).delete()
+    NutritionGoal.objects.filter(user=user).delete()
+
+
 class Command(BaseCommand):
-    help = "Adds demo foods and recipes for one user, with a few diary days and two months of weights."
+    help = (
+        "Replaces all data of one user with demo data: foods, recipes, a diary from three days ago up to today and "
+        "two months of weights up to today. Asks before deleting what the user has."
+    )
 
     def add_arguments(self, parser):
-        parser.add_argument("--user", required=True, help="Username to add the demo foods, recipes, diary and weights for")
+        parser.add_argument("--user", required=True, help="Username to replace the data of")
+        parser.add_argument("--noinput", "--no-input", action="store_false", dest="interactive",
+                            help="Delete the user's data without asking")
 
-    @transaction.atomic
     def handle(self, *args, **options):
         try:
             user = get_user_model().objects.get(username=options["user"])
         except get_user_model().DoesNotExist as error:
             raise CommandError(f"No user named {options['user']}") from error
+        username = user.get_username()
 
-        foods = {}
-        for title, (calories, carbs, fat, protein) in FOODS.items():
-            foods[title], _ = FoodItem.objects.get_or_create(owner=user, title=title, defaults={
-                "calories": calories / 100, "carbs": carbs / 100, "fat": fat / 100, "protein": protein / 100,
-            })
+        others = used_by_others(user)
+        if others:
+            lines = "\n".join(f"  {count} {label}" for label, count in others.items())
+            raise CommandError(f"Nothing deleted: other users use foods or recipes of {username}:\n{lines}")
+
+        existing = {label: count for label, count in user_data(user).items() if count}
+        if existing and options["interactive"]:
+            self.stdout.write(f"This deletes all data of {username}:")
+            for label, count in existing.items():
+                self.stdout.write(f"  {count} {label}")
+            answer = input("Type 'yes' to delete it and add the demo data: ")
+            if answer.strip().lower() != "yes":
+                raise CommandError("Cancelled, nothing was deleted")
+
+        with transaction.atomic():
+            delete_user_data(user)
+            self.add_demo_data(user)
+        self.stdout.write(self.style.SUCCESS(f"Demo data ready for {username}"))
+
+    def add_demo_data(self, user) -> None:
+        foods = {
+            title: FoodItem.objects.create(owner=user, title=title, calories=calories / 100, carbs=carbs / 100,
+                                           fat=fat / 100, protein=protein / 100)
+            for title, (calories, carbs, fat, protein) in FOODS.items()
+        }
         recipes = {}
         for title, ingredients in RECIPES.items():
-            recipe, created = Recipe.objects.get_or_create(owner=user, title=title)
-            if created:
-                for food_title, grams in ingredients:
-                    RecipeIngredient.objects.create(recipe=recipe, food_item=foods[food_title], grams=grams)
-            recipes[title] = recipe
+            recipes[title] = Recipe.objects.create(owner=user, title=title)
+            for food_title, grams in ingredients:
+                RecipeIngredient.objects.create(recipe=recipes[title], food_item=foods[food_title], grams=grams)
 
         random.seed(42)
         current = today()
-        if not FoodLog.objects.filter(user=user).exists():
-            for offset in range(3, -1, -1):
-                day = current - timedelta(days=offset)
-                add_recipe(user, day, Section.BREAKFAST, recipes["Porridge with banana"])
-                for title, grams in [("Whole wheat bread", 70), ("Gouda cheese", 30), ("Apple", 150)]:
-                    FoodLog.objects.create(user=user, day=day, section=Section.LUNCH, food_item=foods[title],
-                                           grams=grams)
-                if offset:  # today's dinner and snacks are still to come
-                    add_recipe(user, day, Section.DINNER, recipes["Chicken, rice and broccoli"])
-                    FoodLog.objects.create(user=user, day=day, section=Section.SNACKS,
-                                           food_item=foods["Dark chocolate 70%"], grams=random.choice([15, 20, 25]))
+        for offset in range(3, -1, -1):
+            day = current - timedelta(days=offset)
+            add_recipe(user, day, Section.BREAKFAST, recipes["Porridge with banana"])
+            for title, grams in [("Whole wheat bread", 70), ("Gouda cheese", 30), ("Apple", 150)]:
+                FoodLog.objects.create(user=user, day=day, section=Section.LUNCH, food_item=foods[title], grams=grams)
+            if offset:  # today's dinner and snacks are still to come
+                add_recipe(user, day, Section.DINNER, recipes["Chicken, rice and broccoli"])
+                FoodLog.objects.create(user=user, day=day, section=Section.SNACKS,
+                                       food_item=foods["Dark chocolate 70%"], grams=random.choice([15, 20, 25]))
 
-        if not WeightLog.objects.filter(user=user).exists():
-            weight = 84.0
-            for offset in range(60, -1, -1):
-                weight += random.uniform(-0.35, 0.25)
-                if random.random() < 0.7:  # some days are skipped, like in real life
-                    WeightLog.objects.create(user=user, day=current - timedelta(days=offset),
-                                             weight=Decimal(f"{weight:.1f}"))
-
-        self.stdout.write(self.style.SUCCESS(f"Demo data ready for {user.get_username()}"))
+        weight = 84.0
+        for offset in range(60, -1, -1):
+            weight += random.uniform(-0.35, 0.25)
+            # Some days are skipped, like in real life, but today has a weight
+            if random.random() < 0.7 or offset == 0:
+                WeightLog.objects.create(user=user, day=current - timedelta(days=offset),
+                                         weight=Decimal(f"{weight:.1f}"))
