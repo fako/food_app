@@ -12,9 +12,9 @@ class ShopAdmin(admin.ModelAdmin):
 
 @admin.register(FoodItem)
 class FoodItemAdmin(admin.ModelAdmin):
-    list_display = ("title", "default_quantity", "calories", "carbs", "fat", "protein", "verified_at",
+    list_display = ("title", "owner", "default_quantity", "calories", "carbs", "fat", "protein", "verified_at",
                     "updated_at")
-    list_filter = (("verified_at", admin.EmptyFieldListFilter),)
-    raw_id_fields = ("verified_by",)
+    list_filter = (("verified_at", admin.EmptyFieldListFilter), "owner")
+    raw_id_fields = ("owner", "verified_by")
     search_fields = ("title",)
     readonly_fields = ("created_at", "updated_at")

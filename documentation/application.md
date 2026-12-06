@@ -59,8 +59,9 @@ A FoodLog consists roughly of:
 ```
 
 class FoodItem(models.Model):
+    owner: User  # foods are private: only the owner sees them
     title: str
-    slug: str
+    slug: str  # unique per owner
     calories: float  # calories per gram
     carbs: float  # per gram
     fat: float  # per gram
@@ -109,7 +110,7 @@ If a day is missing or entire week data in the log it is extrapolated to have re
 Foods
 -----
 
-This is a catelog of all FoodItems. It has a + at the top of the main page. The plus will open an empty form where people can add an item. The main area has a search bar with FoodItem results directly below it. 
+This is a catalog of the user's own FoodItems: every user has their own foods, nobody shares them. It has a + at the top of the main page. The plus will open an empty form where people can add an item. The main area has a search bar with FoodItem results directly below it. 
 
 You can inspect and edit the FoodItem on a detail page by clicking a result. The back button on a detail page in the quickactions brings you back to the search page.
 
@@ -120,6 +121,7 @@ Very similar search interface as "Foods", but it manages "Recipe" as defined bel
 
 ```
 class Recipe(models.Model):
+    owner: User  # recipes are private, their ingredients are foods of the same owner
     title: str
     instructions: str
     slug: str

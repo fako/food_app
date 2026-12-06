@@ -16,7 +16,7 @@ def index(request: HtmxHttpRequest) -> HttpResponse:
     query = request.GET.get("q", "").strip()
     context = {
         "query": query,
-        "food_items": FoodItem.objects.search(query)[:SEARCH_LIMIT],
+        "food_items": FoodItem.objects.owned_by(request.user).search(query)[:SEARCH_LIMIT],
     }
     if request.htmx and request.htmx.target == "food-results":
         return render(request, "foods/results.htmx", context)
@@ -37,7 +37,7 @@ def create(request: HtmxHttpRequest) -> HttpResponse:
 
 @login_required
 def detail(request: HtmxHttpRequest, slug: str) -> HttpResponse:
-    food_item = get_object_or_404(FoodItem, slug=slug)
+    food_item = get_object_or_404(FoodItem, owner=request.user, slug=slug)
     form = food_item_form(request, instance=food_item)
     saved = None
     if request.method == "POST" and form.is_valid():
@@ -55,7 +55,7 @@ def detail(request: HtmxHttpRequest, slug: str) -> HttpResponse:
 
 @login_required
 def delete(request: HtmxHttpRequest, slug: str) -> HttpResponse:
-    food_item = get_object_or_404(FoodItem, slug=slug)
+    food_item = get_object_or_404(FoodItem, owner=request.user, slug=slug)
     error = None
     if request.method == "POST":
         try:

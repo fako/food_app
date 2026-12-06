@@ -101,7 +101,8 @@ def get_diary_section(user, day: date, section: Section) -> DiarySection:
 
 def recent_food_items(user, limit: int = 15) -> list[FoodItem]:
     """
-    The food items this user logged most recently, most recent first.
+    The food items of this user that they logged most recently, most recent first. Logs can point at foods of
+    others (before foods had owners, they were shared), those are left out.
     """
     recent_ids: list[int] = []
     for food_item_id in FoodLog.objects.filter(user=user).order_by("-created_at").values_list("food_item_id",
@@ -110,7 +111,7 @@ def recent_food_items(user, limit: int = 15) -> list[FoodItem]:
             recent_ids.append(food_item_id)
         if len(recent_ids) >= limit:
             break
-    food_items = FoodItem.objects.in_bulk(recent_ids)
+    food_items = FoodItem.objects.owned_by(user).in_bulk(recent_ids)
     return [food_items[food_item_id] for food_item_id in recent_ids if food_item_id in food_items]
 
 

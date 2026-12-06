@@ -20,6 +20,7 @@ class FoodItemForm(forms.ModelForm):
     Edits a food item with nutritional values per 100 gram, while the model stores them per gram.
     Values are optional. With verify=True the values are required, and saving marks the food as verified.
     The default quantity is not a nutritional value: it is never needed to verify and changing it keeps a verification.
+    A new food belongs to owner.
     """
     default_quantity = forms.FloatField(label="Default quantity", min_value=0.1, max_value=10000, required=False)
     calories_per_100g = per_100g_field("Calories")
@@ -31,9 +32,11 @@ class FoodItemForm(forms.ModelForm):
         model = FoodItem
         fields = ["title", "default_quantity"]
 
-    def __init__(self, *args, verify: bool = False, **kwargs) -> None:
+    def __init__(self, *args, verify: bool = False, owner=None, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.verify = verify
+        if owner is not None and self.instance.pk is None:
+            self.instance.owner = owner
         self.fields["title"].widget.attrs.update(autocomplete="off")
         if not self.is_bound:
             # Shows "100" instead of "100.0"
@@ -94,7 +97,8 @@ class FoodItemForm(forms.ModelForm):
 def food_item_form(request, instance: FoodItem | None = None, initial: dict | None = None) -> FoodItemForm:
     """
     The food form for a request. Submitting with the button named "action" and value "verify" verifies the food.
+    A new food belongs to the user of the request.
     """
     data = request.POST if request.method == "POST" else None
     verify = data is not None and data.get("action") == "verify"
-    return FoodItemForm(data, instance=instance, initial=initial, verify=verify)
+    return FoodItemForm(data, instance=instance, initial=initial, verify=verify, owner=request.user)

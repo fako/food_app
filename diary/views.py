@@ -122,7 +122,7 @@ def calendar(request: HtmxHttpRequest) -> HttpResponse:
 def food_search(request: HtmxHttpRequest, day: date, section: Section) -> HttpResponse:
     query = request.GET.get("q", "").strip()
     if query:
-        food_items = list(FoodItem.objects.search(query)[:SEARCH_LIMIT])
+        food_items = list(FoodItem.objects.owned_by(request.user).search(query)[:SEARCH_LIMIT])
     else:
         food_items = services.recent_food_items(request.user)
     context = {
@@ -139,7 +139,7 @@ def food_search(request: HtmxHttpRequest, day: date, section: Section) -> HttpRe
 @login_required
 @require_POST
 def add_food(request: HtmxHttpRequest, day: date, section: Section) -> HttpResponse:
-    food_item = get_object_or_404(FoodItem, pk=request.POST.get("food_item"))
+    food_item = get_object_or_404(FoodItem, owner=request.user, pk=request.POST.get("food_item"))
     services.add_food(request.user, day, section, food_item)
     return render_section(request, day, section, closeSheet=True, toast=f"Added {food_item.title}")
 
@@ -201,7 +201,8 @@ def recipe_search(request: HtmxHttpRequest, day: date, section: Section) -> Http
         "day": day,
         "section": section,
         "query": query,
-        "recipes": Recipe.objects.search(query).prefetch_related("recipe_ingredients__food_item")[:SEARCH_LIMIT],
+        "recipes": Recipe.objects.owned_by(request.user).search(query)
+                                 .prefetch_related("recipe_ingredients__food_item")[:SEARCH_LIMIT],
         "meal_recipe": MealRecipe.objects.filter(user=request.user, day=day, section=section)
                                          .select_related("recipe").first(),
     }
@@ -213,7 +214,7 @@ def recipe_search(request: HtmxHttpRequest, day: date, section: Section) -> Http
 @login_required
 @require_POST
 def add_recipe(request: HtmxHttpRequest, day: date, section: Section) -> HttpResponse:
-    recipe = get_object_or_404(Recipe, pk=request.POST.get("recipe"))
+    recipe = get_object_or_404(Recipe, owner=request.user, pk=request.POST.get("recipe"))
     services.add_recipe(request.user, day, section, recipe)
     return render_section(request, day, section, closeSheet=True, toast=f"Added {recipe.title}")
 

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from common.slugs import unique_slug
@@ -7,6 +8,9 @@ from foods.nutrients import Nutrients
 
 class RecipeQuerySet(models.QuerySet):
 
+    def owned_by(self, user) -> "RecipeQuerySet":
+        return self.filter(owner=user)
+
     def search(self, query: str) -> "RecipeQuerySet":
         queryset = self
         for word in query.split():
@@ -15,8 +19,13 @@ class RecipeQuerySet(models.QuerySet):
 
 
 class Recipe(models.Model):
+    """
+    A list of ingredients with their grams. Every recipe belongs to one user and only that user sees it. Its
+    ingredients are foods of that same user. Slugs are unique per owner.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recipes")
     title = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=200, unique=True)
+    slug = models.SlugField(max_length=200, db_index=False)
     instructions = models.TextField(blank=True)
     shop = models.ForeignKey(Shop, null=True, blank=True, on_delete=models.SET_NULL, related_name="recipes")
     ingredients = models.ManyToManyField(FoodItem, through="RecipeIngredient", related_name="recipes")
@@ -27,13 +36,17 @@ class Recipe(models.Model):
 
     class Meta:
         ordering = ["title"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "slug"], name="unique_recipe_slug_per_owner"),
+        ]
 
     def __str__(self) -> str:
         return self.title
 
     def save(self, *args, **kwargs) -> None:
         if not self.slug:
-            self.slug = unique_slug(Recipe, self.title, instance=self, reserved=("new", "ingredients"))
+            self.slug = unique_slug(Recipe, self.title, instance=self, reserved=("new", "ingredients"),
+                                    scope={"owner_id": self.owner_id})
         super().save(*args, **kwargs)
 
     def ingredient_list(self) -> list["RecipeIngredient"]:

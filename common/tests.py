@@ -8,6 +8,7 @@ from common.dates import month_grid, ordinal, shift_month, short_day_label
 from common.jinja2 import number
 from common.slugs import unique_slug
 from foods.models import FoodItem
+from recipes.models import Recipe
 
 
 class DateHelpersTest(SimpleTestCase):
@@ -67,10 +68,19 @@ class AppIconTest(SimpleTestCase):
 class SlugTest(TestCase):
 
     def test_unique_and_reserved(self):
+        owner = get_user_model().objects.create_user("owner")
         self.assertEqual(unique_slug(FoodItem, "New", reserved=("new",)), "new-2")
-        FoodItem.objects.create(title="Apple")
-        self.assertEqual(FoodItem.objects.create(title="Apple").slug, "apple-2")
-        self.assertEqual(FoodItem.objects.create(title="New").slug, "new-2")
+        FoodItem.objects.create(owner=owner, title="Apple")
+        self.assertEqual(FoodItem.objects.create(owner=owner, title="Apple").slug, "apple-2")
+        self.assertEqual(FoodItem.objects.create(owner=owner, title="New").slug, "new-2")
+
+    def test_unique_per_owner(self):
+        owner, other = (get_user_model().objects.create_user(name) for name in ("owner", "other"))
+        FoodItem.objects.create(owner=owner, title="Apple")
+        self.assertEqual(FoodItem.objects.create(owner=other, title="Apple").slug, "apple")
+        self.assertEqual(Recipe.objects.create(owner=owner, title="Porridge").slug, "porridge")
+        self.assertEqual(Recipe.objects.create(owner=other, title="Porridge").slug, "porridge")
+        self.assertEqual(Recipe.objects.create(owner=other, title="Porridge").slug, "porridge-2")
 
 
 class AuthTest(TestCase):

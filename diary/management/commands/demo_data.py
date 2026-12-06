@@ -42,10 +42,10 @@ RECIPES = {
 
 
 class Command(BaseCommand):
-    help = "Adds demo foods and recipes, and for one user a few diary days and two months of weights."
+    help = "Adds demo foods and recipes for one user, with a few diary days and two months of weights."
 
     def add_arguments(self, parser):
-        parser.add_argument("--user", required=True, help="Username to log the demo diary and weights for")
+        parser.add_argument("--user", required=True, help="Username to add the demo foods, recipes, diary and weights for")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -56,12 +56,12 @@ class Command(BaseCommand):
 
         foods = {}
         for title, (calories, carbs, fat, protein) in FOODS.items():
-            foods[title], _ = FoodItem.objects.get_or_create(title=title, defaults={
+            foods[title], _ = FoodItem.objects.get_or_create(owner=user, title=title, defaults={
                 "calories": calories / 100, "carbs": carbs / 100, "fat": fat / 100, "protein": protein / 100,
             })
         recipes = {}
         for title, ingredients in RECIPES.items():
-            recipe, created = Recipe.objects.get_or_create(title=title)
+            recipe, created = Recipe.objects.get_or_create(owner=user, title=title)
             if created:
                 for food_title, grams in ingredients:
                     RecipeIngredient.objects.create(recipe=recipe, food_item=foods[food_title], grams=grams)

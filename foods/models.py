@@ -42,6 +42,9 @@ class Shop(models.Model):
 
 class FoodItemQuerySet(models.QuerySet):
 
+    def owned_by(self, user) -> "FoodItemQuerySet":
+        return self.filter(owner=user)
+
     def search(self, query: str) -> "FoodItemQuerySet":
         """
         Items whose title contains every word of the query, titles that start with the query first.
@@ -65,9 +68,11 @@ class FoodItemQuerySet(models.QuerySet):
 class FoodItem(models.Model):
     """
     A food with its nutritional values. Values are stored per gram, the interface shows them per 100 gram.
+    Every food belongs to one user and only that user sees it. Slugs are unique per owner.
     """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="food_items")
     title = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=200, unique=True)
+    slug = models.SlugField(max_length=200, db_index=False)
     # Nutritional values may be unknown (None): a food can be added with just a title and filled in later
     calories = models.FloatField(null=True, blank=True, help_text="kcal per gram")
     carbs = models.FloatField(null=True, blank=True, help_text="gram carbohydrates per gram")
@@ -93,6 +98,9 @@ class FoodItem(models.Model):
 
     class Meta:
         ordering = ["title"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "slug"], name="unique_food_item_slug_per_owner"),
+        ]
 
     def __str__(self) -> str:
         return self.title
@@ -100,7 +108,8 @@ class FoodItem(models.Model):
     def save(self, *args, **kwargs) -> None:
         self.title = capitalize_first(self.title)
         if not self.slug:
-            self.slug = unique_slug(FoodItem, self.title, instance=self, reserved=("new", "estimate"))
+            self.slug = unique_slug(FoodItem, self.title, instance=self, reserved=("new", "estimate"),
+                                    scope={"owner_id": self.owner_id})
         super().save(*args, **kwargs)
 
     @property

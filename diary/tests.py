@@ -22,10 +22,13 @@ class DiaryFixtures(TestCase):
         self.user = get_user_model().objects.create_user("eater", password="secret-pass-123")
         self.other = get_user_model().objects.create_user("other", password="secret-pass-123")
         self.client.force_login(self.user)
-        self.apple = FoodItem.objects.create(title="Apple", calories=0.52, carbs=0.14, fat=0.002, protein=0.003)
-        self.oats = FoodItem.objects.create(title="Oats", calories=3.8, carbs=0.6, fat=0.07, protein=0.13)
-        self.milk = FoodItem.objects.create(title="Milk", calories=0.46, carbs=0.05, fat=0.015, protein=0.035)
-        self.porridge = Recipe.objects.create(title="Porridge")
+        self.apple = FoodItem.objects.create(owner=self.user, title="Apple",
+                                             calories=0.52, carbs=0.14, fat=0.002, protein=0.003)
+        self.oats = FoodItem.objects.create(owner=self.user, title="Oats",
+                                            calories=3.8, carbs=0.6, fat=0.07, protein=0.13)
+        self.milk = FoodItem.objects.create(owner=self.user, title="Milk",
+                                            calories=0.46, carbs=0.05, fat=0.015, protein=0.035)
+        self.porridge = Recipe.objects.create(owner=self.user, title="Porridge")
         RecipeIngredient.objects.create(recipe=self.porridge, food_item=self.oats, grams=60)
         RecipeIngredient.objects.create(recipe=self.porridge, food_item=self.milk, grams=250.4)
 
@@ -52,7 +55,7 @@ class ServicesTest(DiaryFixtures):
         self.assertEqual(services.get_diary_day(self.user, DAY).calories_budget.percent, 100.0)
 
     def test_add_recipe_replaces_previous(self):
-        apple_recipe = Recipe.objects.create(title="Apple snack")
+        apple_recipe = Recipe.objects.create(owner=self.user, title="Apple snack")
         RecipeIngredient.objects.create(recipe=apple_recipe, food_item=self.apple, grams=150)
         services.add_food(self.user, DAY, Section.BREAKFAST, self.apple, grams=80)
         self.assertEqual(services.add_recipe(self.user, DAY, Section.BREAKFAST, self.porridge), 2)
@@ -83,6 +86,10 @@ class ServicesTest(DiaryFixtures):
         services.add_food(self.user, DAY, Section.DINNER, self.oats)
         services.add_food(self.other, DAY, Section.DINNER, self.milk)
         self.assertEqual(services.recent_food_items(self.user), [self.oats, self.apple])
+        # A log can point at a food of someone else (foods used to be shared): it is not offered again
+        pear = FoodItem.objects.create(owner=self.other, title="Pear")
+        services.add_food(self.other, DAY, Section.DINNER, pear)
+        self.assertEqual(services.recent_food_items(self.other), [pear])
 
 
 @override_settings(NUTRITION_ESTIMATOR="none")
@@ -170,6 +177,24 @@ class DiaryViewsTest(DiaryFixtures):
         self.assertEqual(self.client.post(f"/diary/logs/{log.pk}/delete/", headers=HTMX).status_code, 404)
         self.assertEqual(self.client.post(f"/diary/logs/{log.pk}/grams/", {"grams": 5}).status_code, 404)
         self.assertNotContains(self.client.get("/diary/2026-11-28/"), "Apple")
+
+    def test_other_users_foods_and_recipes_are_not_reachable(self):
+        pear = FoodItem.objects.create(owner=self.other, title="Pear")
+        stew = Recipe.objects.create(owner=self.other, title="Stew")
+        response = self.client.get("/diary/2026-11-28/lunch/foods/?q=pear",
+                                   headers={**HTMX, "HX-Target": "diary-food-results"})
+        self.assertNotContains(response, "Pear</span>")
+        response = self.client.get("/diary/2026-11-28/lunch/recipes/?q=stew",
+                                   headers={**HTMX, "HX-Target": "diary-recipe-results"})
+        self.assertNotContains(response, "Stew")
+        response = self.client.post("/diary/2026-11-28/lunch/add/", {"food_item": pear.pk}, headers=HTMX)
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post("/diary/2026-11-28/lunch/recipe/", {"recipe": stew.pk}, headers=HTMX)
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(FoodLog.objects.filter(user=self.user).exists())
+        # A food created while logging belongs to the person logging it
+        self.client.post("/diary/2026-11-28/lunch/new-food/", {"title": "Pear"}, headers=HTMX)
+        self.assertEqual(FoodLog.objects.get(user=self.user).food_item.owner, self.user)
 
     def test_copy_view(self):
         services.add_food(self.user, DAY, Section.LUNCH, self.apple)
