@@ -7,6 +7,6 @@ from foods import autofill
 def fill_missing_nutrition() -> str:
     """
     Lets the nutrition estimator (Claude Haiku by default) fill in missing nutritional values.
-    Beat runs this every 5 minutes (CELERY_BEAT_SCHEDULE).
+    Beat runs this every 5 minutes (beat_schedule in web/celery.py).
     """
     return str(autofill.fill_missing_nutrition())

@@ -189,15 +189,3 @@ DATAGROWTH_STORAGE_DIRECTORIES = {
     "templates": str(BASE_DIR / "foods" / "prompts"),
     "project": None,
 }
-
-
-# Celery runs background jobs (web/celery.py). Its worker starts beat itself, which queues the periodic jobs below.
-CELERY_BEAT_SCHEDULE = {
-    "fill-missing-nutrition": {
-        "task": "foods.tasks.fill_missing_nutrition",
-        "schedule": 5 * 60,
-        # A run that waited in the queue until the next one is due is dropped, so runs don't pile up
-        "options": {"expires": 5 * 60},
-    },
-}
-CELERY_BEAT_SCHEDULE_FILENAME = str(BASE_DIR / "data" / "celerybeat-schedule")

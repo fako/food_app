@@ -5,7 +5,7 @@
     "branch": null,
     "runtimes": {
         "web": {"type": "django", "module": "web", "primary": true},
-        "worker": {"type": "celery", "module": "web", "primary": false}
+        "worker": {"type": "celery", "module": "web", "primary": false, "configuration": {"beat": true}}
     },
     "environment": [
         "DATAGROWTH_ANTHROPIC_API_KEY"
