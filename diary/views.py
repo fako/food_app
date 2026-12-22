@@ -205,6 +205,7 @@ def recipe_search(request: HtmxHttpRequest, day: date, section: Section) -> Http
                                  .prefetch_related("recipe_ingredients__food_item")[:SEARCH_LIMIT],
         "meal_recipe": MealRecipe.objects.filter(user=request.user, day=day, section=section)
                                          .select_related("recipe").first(),
+        "from_foods": request.GET.get("from") == "foods",
     }
     if request.htmx and request.htmx.target == "diary-recipe-results":
         return render(request, "diary/recipe_results.htmx", context)

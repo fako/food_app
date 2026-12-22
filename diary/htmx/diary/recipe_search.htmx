@@ -1,7 +1,14 @@
 {% from "components.htmx" import sheet_header, search_input %}
 {# Stays in view while scrolling the results #}
 <div class="sticky top-0 z-10 -mx-4 bg-white px-4 pb-3">
-    {{ sheet_header("Add recipe to " ~ section.label, day_label(day)) }}
+    {% call sheet_header("Add recipe to " ~ section.label, day_label(day)) %}
+        {# Only when switched here from the food search: the way back #}
+        {% if from_foods %}
+            <button type="button" class="icon-btn text-gray-500 hover:bg-gray-100" aria-label="Add a food instead"
+                    title="Add a food instead" hx-get="/diary/{{ day }}/{{ section.value }}/foods/"
+                    hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("foods", "size-5") }}</button>
+        {% endif %}
+    {% endcall %}
     {% if meal_recipe %}
         <p class="mb-3 rounded-xl bg-orange-50 px-3 py-2 text-sm text-orange-800 ring-1 ring-orange-200">
             {{ section.label }} has {{ meal_recipe.recipe.title }} already. A meal has one recipe: adding another replaces it,

@@ -1,13 +1,20 @@
 {# Shared UI pieces. Import with: {% from "components.htmx" import sheet_header, ... %} #}
 
+{#
+    The title of a sheet with its close button. Buttons that belong next to the close button go in a call block:
+    {% call sheet_header(title) %}<button class="icon-btn …">…</button>{% endcall %}
+#}
 {% macro sheet_header(title, subtitle="") %}
     <div class="mb-4 flex items-start justify-between gap-3">
         <div class="min-w-0">
             <h2 class="truncate text-lg font-semibold text-brand-900">{{ title }}</h2>
             {% if subtitle %}<p class="text-sm text-gray-500">{{ subtitle }}</p>{% endif %}
         </div>
-        <button type="button" class="icon-btn -mt-1 -mr-2 shrink-0 text-gray-500 hover:bg-gray-100" data-close-dialog
-                aria-label="Close">{{ icon("close", "size-5") }}</button>
+        <div class="-mt-1 -mr-2 flex shrink-0 items-center gap-0.5">
+            {% if caller is defined %}{{ caller() }}{% endif %}
+            <button type="button" class="icon-btn text-gray-500 hover:bg-gray-100" data-close-dialog
+                    aria-label="Close">{{ icon("close", "size-5") }}</button>
+        </div>
     </div>
 {% endmacro %}
 

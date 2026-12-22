@@ -1,7 +1,11 @@
 {% from "components.htmx" import sheet_header, search_input %}
 {# Stays in view while scrolling the results #}
 <div class="sticky top-0 z-10 -mx-4 bg-white px-4 pb-3">
-    {{ sheet_header("Add to " ~ section.label, day_label(day)) }}
+    {% call sheet_header("Add to " ~ section.label, day_label(day)) %}
+        <button type="button" class="icon-btn text-gray-500 hover:bg-gray-100" aria-label="Add a recipe instead"
+                title="Add a recipe instead" hx-get="/diary/{{ day }}/{{ section.value }}/recipes/?from=foods"
+                hx-target="#sheet-body" hx-swap="innerHTML">{{ icon("recipes", "size-5") }}</button>
+    {% endcall %}
     {{ search_input("/diary/" ~ day ~ "/" ~ section.value ~ "/foods/", "#diary-food-results", value=query,
                     placeholder="Search foods", autofocus=True) }}
 </div>

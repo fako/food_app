@@ -136,6 +136,16 @@ class DiaryViewsTest(DiaryFixtures):
         self.client.post("/diary/2026-11-28/lunch/add/", {"food_item": self.oats.pk}, headers=HTMX)
         self.assertEqual(FoodLog.objects.get(user=self.user, food_item=self.oats).grams, 43)
 
+    def test_switch_between_food_and_recipe_search(self):
+        response = self.client.get("/diary/2026-11-28/lunch/foods/", headers=HTMX)
+        self.assertContains(response, 'hx-get="/diary/2026-11-28/lunch/recipes/?from=foods"')
+        response = self.client.get("/diary/2026-11-28/lunch/recipes/?from=foods", headers=HTMX)
+        self.assertContains(response, "Add recipe to Lunch")
+        self.assertContains(response, 'hx-get="/diary/2026-11-28/lunch/foods/"')
+        # Opened from the meal's menu there is no food search to go back to
+        response = self.client.get("/diary/2026-11-28/lunch/recipes/", headers=HTMX)
+        self.assertNotContains(response, 'hx-get="/diary/2026-11-28/lunch/foods/"')
+
     def test_new_food_flow(self):
         response = self.client.get("/diary/2026-11-28/dinner/foods/", headers=HTMX)
         self.assertContains(response, 'hx-get="/diary/2026-11-28/dinner/new-food/"')  # always there
