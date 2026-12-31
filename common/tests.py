@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, TestCase
@@ -63,6 +64,20 @@ class AppIconTest(SimpleTestCase):
     def test_favicon_redirects_to_static_file(self):
         response = self.client.get("/favicon.ico")
         self.assertRedirects(response, "/static/icons/favicon.ico", fetch_redirect_response=False)
+
+
+class AppVersionTest(SimpleTestCase):
+
+    def test_version_is_public_and_never_cached(self):
+        response = self.client.get("/version/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"version": settings.APP_VERSION})
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_responses_and_pages_carry_the_version(self):
+        response = self.client.get("/login/")
+        self.assertEqual(response["X-App-Version"], settings.APP_VERSION)
+        self.assertContains(response, f'version: "{settings.APP_VERSION}"')
 
 
 class SlugTest(TestCase):

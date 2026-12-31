@@ -15,6 +15,43 @@
     {# No history snapshots: going back loads the page fresh, so it never shows numbers from before an edit #}
     <meta name="htmx-config" content='{"historyCacheSize": 0}'>
     <title>{{ self.page_title() }} · Food App</title>
+    {#
+        Recovery, inline because it has to work when app.js does not. foopp.recover() reloads the page, at most once
+        per 30 seconds per tab, so a file that stays broken cannot cause a reload loop. Once everything has loaded,
+        it checks that the stylesheet applied (it sets --foopp-css, see input.css) and that app.js ran to the end.
+        Both fail when a cached page asks for hashed files of an older deploy that are gone.
+    #}
+    <script>
+        (function () {
+            "use strict";
+            var KEY = "foopp:recovered-at";
+            function recover(reason, url) {
+                var last = 0;
+                try {
+                    last = Number(window.sessionStorage.getItem(KEY)) || 0;
+                    if (Math.abs(Date.now() - last) < 30000) {
+                        console.warn("Food App: not reloading again so soon (" + reason + ")");
+                        return false;
+                    }
+                    window.sessionStorage.setItem(KEY, String(Date.now()));
+                } catch (error) {
+                    return false;  // without storage nothing would stop a loop
+                }
+                console.warn("Food App: reloading (" + reason + ")");
+                if (url) { window.location.assign(url); } else { window.location.reload(); }
+                return true;
+            }
+            window.foopp = {version: {{ app_version|tojson }}, recover: recover, ready: false};
+            window.addEventListener("load", function () {
+                var css = window.getComputedStyle(document.documentElement).getPropertyValue("--foopp-css");
+                if (!css.trim()) {
+                    recover("the stylesheet did not load");
+                } else if (!window.htmx || !window.foopp.ready) {
+                    recover("the scripts did not load");
+                }
+            });
+        })();
+    </script>
     <link rel="stylesheet" href="{{ static('css/app.css') }}">
     <script src="{{ static('vendor/htmx.min.js') }}" defer></script>
     <script src="{{ static('js/app.js') }}" defer></script>

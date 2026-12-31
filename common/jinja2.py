@@ -54,6 +54,7 @@ def environment(**options):
     options.setdefault("autoescape", True)
     env = Environment(**options)
     env.globals["static"] = staticfiles_storage.url
+    env.globals["app_version"] = settings.APP_VERSION
     env.globals["url"] = reverse
     env.globals["django_htmx_script"] = django_htmx_script
     env.globals["icon"] = icon

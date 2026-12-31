@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
@@ -30,3 +31,18 @@ class BrowserTimezoneMiddleware:
         else:
             timezone.deactivate()
         return self.get_response(request)
+
+
+class AppVersionMiddleware:
+    """
+    Tells the browser which version of the project answered, in the X-App-Version header. app.js compares it with
+    the version the open page was rendered by, and loads a page as a whole when it came from a newer deploy.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        response["X-App-Version"] = settings.APP_VERSION
+        return response

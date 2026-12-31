@@ -16,8 +16,10 @@
 {% endblock %}
 
 {% block quick_actions %}
-    <button type="button" class="icon-btn" hx-get="/diary/{{ day }}/budget/" hx-target="#sheet-body" hx-swap="innerHTML"
-            aria-label="Remaining budgets">{{ icon("info") }}</button>
+    {# Fetches the day again, for changes made on another device. Keeps the scroll position; the icon spins meanwhile. #}
+    <button type="button" class="icon-btn [&.htmx-request>svg]:animate-spin"
+            hx-get="/diary/{{ day }}/" hx-target="#page" hx-swap="innerHTML"
+            aria-label="Reload">{{ icon("reload") }}</button>
 {% endblock %}
 
 {% block content %}

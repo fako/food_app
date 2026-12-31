@@ -1,5 +1,6 @@
 import os
 import sys
+import tomllib
 from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
@@ -27,6 +28,12 @@ ALLOWED_HOSTS = [
     *environment_list("PUBLIC_HOSTS"),
 ]
 CSRF_TRUSTED_ORIGINS = environment_list("PUBLIC_ORIGINS")
+
+# The version in pyproject.toml. Pages print it and ask /version/ for the live one, so an open page reloads itself
+# after a deploy that raised it (see base.htmx and app.js). Read from the file, not from the installed package's
+# metadata, which only changes when the package is installed again.
+with open(BASE_DIR / "pyproject.toml", "rb") as pyproject:
+    APP_VERSION = tomllib.load(pyproject)["project"]["version"]
 # TLS ends at the installation's edge, which says so in this header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
@@ -59,6 +66,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "common.middleware.BrowserTimezoneMiddleware",
+    "common.middleware.AppVersionMiddleware",
 ]
 
 ROOT_URLCONF = "web.urls"

@@ -1,8 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from common.htmx import HtmxHttpRequest, render_htmx
@@ -42,6 +44,15 @@ def manifest(request: HttpRequest) -> JsonResponse:
 def favicon(request: HttpRequest) -> HttpResponse:
     # Browsers and other clients ask for /favicon.ico on their own, without looking at the page
     return HttpResponseRedirect(staticfiles_storage.url("icons/favicon.ico"))
+
+
+@never_cache
+def version(request: HttpRequest) -> JsonResponse:
+    """
+    The version that is live now. Open pages ask for it when they get focus and reload when it differs from theirs.
+    Public, so the login page can do the same.
+    """
+    return JsonResponse({"version": settings.APP_VERSION})
 
 
 def login(request: HtmxHttpRequest) -> HttpResponse:

@@ -169,3 +169,11 @@
     from { transform: translateX(-100%); }
     to { transform: translateX(0); }
 }
+
+/*
+ * Keep last. The recovery script in base.htmx reloads the page when this is not set once everything has loaded,
+ * which means the stylesheet failed to load or came in cut off.
+ */
+:root {
+    --foopp-css: 1;
+}

@@ -11,6 +11,7 @@
  *   .swipe-row > .swipe-content    swipe right to reveal a delete confirmation
  *   form[data-submit-on-blur]      inline editors that save when the input loses focus
  *   [data-back]                    goes back in history when the previous page was ours
+ *   focus / X-App-Version          reloads the page after a deploy raised the version (see base.htmx)
  */
 (function () {
     "use strict";
@@ -328,4 +329,49 @@
 
     document.addEventListener("htmx:load", (event) => { restore(event.detail.elt); });
     document.addEventListener("DOMContentLoaded", () => { restore(document); });
+
+    // New versions. The page was rendered by window.foopp.version; after a deploy it would keep its old stylesheet
+    // and scripts, which may miss what the new pages use. Reload once per new version: if the page still has the
+    // old version after that (a cache in between), it stays as it is rather than reloading on every focus.
+    function reloadFor(version, url) {
+        if (!version || !window.foopp || version === window.foopp.version) { return false; }
+        if (storageGet("foopp:reloaded-for") === version) { return false; }
+        if (!window.foopp.recover("version " + window.foopp.version + " is now " + version, url)) { return false; }
+        storageSet("foopp:reloaded-for", version);
+        return true;
+    }
+
+    let lastVersionCheck = 0;
+
+    function checkVersion() {
+        if (document.visibilityState !== "visible" || Date.now() - lastVersionCheck < 5000) { return; }
+        lastVersionCheck = Date.now();
+        fetch("/version/", { cache: "no-store", credentials: "same-origin" })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => {
+                if (!data) { return; }
+                // Not while something is being typed in a sheet; the next focus checks again
+                const sheetOpen = sheet() && sheet().open;
+                if (!sheetOpen) { reloadFor(data.version); }
+            })
+            .catch(() => { /* offline: check again on the next focus */ });
+    }
+
+    window.addEventListener("focus", checkVersion);
+    document.addEventListener("visibilitychange", checkVersion);
+    window.addEventListener("pageshow", (event) => { if (event.persisted) { checkVersion(); } });
+
+    // Every response says which version answered. A new page from a newer version is loaded as a whole instead of
+    // swapped in, so it gets the stylesheet and scripts that belong to it.
+    document.addEventListener("htmx:beforeSwap", (event) => {
+        const { xhr, requestConfig, target } = event.detail;
+        const version = xhr && xhr.getResponseHeader("X-App-Version");
+        const isPage = requestConfig && requestConfig.verb === "get" && target && target.id === "page";
+        if (isPage && reloadFor(version, xhr.responseURL || requestConfig.path)) {
+            event.detail.shouldSwap = false;
+        }
+    });
+
+    // Read by the recovery script in base.htmx: everything above ran without errors
+    if (window.foopp) { window.foopp.ready = true; }
 })();

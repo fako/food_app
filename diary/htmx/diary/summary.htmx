@@ -1,4 +1,9 @@
 {% from "components.htmx" import calories_bar %}
-<div id="day-summary" class="card p-4" {% if oob %}hx-swap-oob="true"{% endif %}>
+{# Opens the remaining budgets per macro, where the daily goals can be changed too #}
+<div id="day-summary" class="card cursor-pointer p-4 transition-colors hover:bg-brand-50/60"
+     role="button" tabindex="0" aria-label="Remaining budgets"
+     hx-get="/diary/{{ day }}/budget/" hx-target="#sheet-body" hx-swap="innerHTML"
+     hx-trigger="click, keydown[key=='Enter' || key==' '] consume"
+     {% if oob %}hx-swap-oob="true"{% endif %}>
     {{ calories_bar(diary_day.calories_budget) }}
 </div>
